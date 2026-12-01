@@ -1,0 +1,171 @@
+---
+sidebar_position: 2
+title: "C1: Chat Completions"
+description: Endpoint tương thích OpenAI Chat Completions mà đội mở cho Challenge 1.
+---
+
+import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/components/ApiReferenceLayout';
+import ApiParameter from '@site/src/components/ApiParameter';
+import Badge from '@site/src/components/Badge';
+
+# Challenge 1: Chat Completions
+
+## <Badge method="POST" /> `/v1/chat/completions`
+
+Endpoint chuẩn OpenAI Chat Completions, phục vụ bởi mô hình sinh của đội (mô hình đội đã nộp, dùng chung với Challenge 2). BTC cấu hình
+sẵn URL gốc `https://<tên miền của đội>/v1`; máy chủ thi gọi `…/v1/chat/completions`. Mỗi lượt thi, máy chủ gửi lần lượt từng câu của
+chủ đề tới từng đội với cấu hình đội đã lưu và đã khoá.
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+### Request
+
+Máy chủ thi dựng body từ cấu hình đội lưu ở bước Cấu hình (3 phút):
+
+<ApiParameter name="model" type="string" required>
+Tên mô hình sinh đã đăng ký, đúng như vLLM trả ở `/v1/models`; ≤ 200 ký tự.
+</ApiParameter>
+<ApiParameter name="messages" type="array" required>
+`system` (system prompt của đội, nếu có, ≤ 8 000 byte), rồi một `user` chứa câu hỏi kèm câu nhắc định dạng đáp án (xem dưới).
+Câu có tệp đính kèm thì `content` là mảng các phần (bảng "Tệp đính kèm").
+</ApiParameter>
+<ApiParameter name="stream" type="boolean" required>
+Luôn `true`, kèm `stream_options: {"include_usage": true}`. Đội được trả SSE (khuyến nghị) hoặc JSON.
+</ApiParameter>
+<ApiParameter name="temperature" type="number">
+0–2.
+</ApiParameter>
+<ApiParameter name="top_p" type="number">
+(0, 1].
+</ApiParameter>
+<ApiParameter name="max_tokens" type="integer">
+1–4096.
+</ApiParameter>
+<ApiParameter name="seed" type="integer">
+Tuỳ chọn.
+</ApiParameter>
+<ApiParameter name="stop" type="array">
+≤ 4 chuỗi.
+</ApiParameter>
+<ApiParameter name="reasoning_effort" type="string">
+Effort đội chọn ở bước Cấu hình, nếu có.
+</ApiParameter>
+<ApiParameter name="(tham số riêng)" type="any" isEnd>
+≤ 20 khoá do đội khai thêm (`extra`), gộp thẳng vào body. Không được dùng `model`, `messages`, `stream`, `n`, `tools`, `tool_choice`.
+</ApiParameter>
+
+**Timeout** mỗi câu do đội cấu hình, 1–60 giây. **Số câu song song** tới đội: 1–8.
+
+### Câu nhắc định dạng đáp án
+
+Máy chủ thi thêm vào cuối nội dung `user`:
+
+- Trắc nghiệm: `Trả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D).` Bộ đọc chấp nhận `B`, `Đáp án: B`, `(B) …`, `B. …`,
+  `{"answer":"B"}`. Phần trong `<think>…</think>` bị bỏ qua. Câu nêu nhiều phương án (ví dụ "A hoặc B") không đọc được.
+- Bóc tách trường: `Chỉ trả về một JSON object với các khoá: …. Giá trị là chuỗi.` Bộ đọc lấy object JSON trong câu trả lời (được phép
+  bọc trong khối code).
+
+### Tệp đính kèm
+
+| Loại tệp | Cách gửi trong `messages` |
+|---|---|
+| Ảnh | `{"type":"image_url","image_url":{"url":"data:<type>;base64,…"}}` |
+| Âm thanh wav, mp3 | `{"type":"input_audio","input_audio":{"data":"<base64>","format":"wav"}}` |
+| Dữ liệu chữ ≤ 256 KB (csv, json, txt, md) | chép vào nội dung câu hỏi giữa `--- Tệp n: tên ---` và `--- Hết tệp n ---` |
+| PDF, tệp nhị phân | `{"type":"file","file":{"filename":"…","file_data":"data:<type>;base64,…"}}` |
+
+Cuối câu hỏi luôn có danh sách tệp đính kèm. Máy chủ mô hình không hỗ trợ một loại nội dung thì câu đó lỗi.
+
+### Phản hồi
+
+<ApiParameter name="choices[].delta.content" type="string (SSE)" required>
+Chữ câu trả lời. TTFT tính ở chunk đầu tiên có nội dung.
+</ApiParameter>
+<ApiParameter name="choices[].delta.reasoning_content" type="string (SSE)">
+Suy luận (hoặc `reasoning`). Chỉ dùng để đo TTFT, **không** tính vào câu trả lời.
+</ApiParameter>
+<ApiParameter name="choices[0].message.content" type="string (JSON)" required>
+Câu trả lời khi đội trả JSON thường; TTFT bằng tổng thời gian.
+</ApiParameter>
+<ApiParameter name="usage" type="object" isEnd>
+`prompt_tokens`, `completion_tokens`, `total_tokens`. Khuyến nghị gửi ở chunk cuối.
+</ApiParameter>
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Request: câu trắc nghiệm"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "temperature": 0.2,
+  "messages": [
+    {"role": "system", "content": "Bạn là trợ lý pháp lý. Trả lời ngắn gọn."},
+    {"role": "user", "content": "Theo Luật Cư trú 2020, công dân phải đăng ký tạm trú khi đến sinh sống ở nơi ngoài nơi thường trú từ bao nhiêu ngày trở lên?\n\nA. 15 ngày\nB. 30 ngày\nC. 45 ngày\nD. 60 ngày\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D)."}
+  ]
+}
+```
+
+```json title="Request: bóc tách trường từ ảnh"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "max_tokens": 1024,
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "text", "text": "Đọc tờ khai trong ảnh.\n\nChỉ trả về một JSON object với các khoá: ho_ten, so_dinh_danh, ngay_sinh. Giá trị là chuỗi."},
+      {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="}}
+    ]}
+  ]
+}
+```
+
+```text title="Phản hồi 200: SSE"
+data: {"model": "team-model", "choices": [{"index": 0, "delta": {"reasoning_content": "Luật Cư trú, Điều 27…"}}]}
+
+data: {"model": "team-model", "choices": [{"index": 0, "delta": {"content": "Đáp án: "}}]}
+
+data: {"model": "team-model", "choices": [{"index": 0, "delta": {"content": "B"}}]}
+
+data: {"model": "team-model", "choices": [], "usage": {"prompt_tokens": 812, "completion_tokens": 64, "total_tokens": 876}}
+
+data: [DONE]
+```
+
+```json title="Phản hồi 200: JSON"
+{
+  "id": "chatcmpl-1",
+  "object": "chat.completion",
+  "model": "team-model",
+  "choices": [{"index": 0, "finish_reason": "stop",
+    "message": {"role": "assistant", "content": "{\"ho_ten\": \"Nguyễn Văn A\", \"so_dinh_danh\": \"001090000001\", \"ngay_sinh\": \"01/01/1990\"}"}}],
+  "usage": {"prompt_tokens": 1450, "completion_tokens": 42, "total_tokens": 1492}
+}
+```
+
+```json title="Phản hồi lỗi (ví dụ 503)"
+{"error": {"message": "model is loading", "type": "service_unavailable"}}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+## Trạng thái và cách máy chủ thi xử lý
+
+Trên sân khấu **không thử lại**: mỗi câu gọi một lần.
+
+| Đội trả | Máy chủ thi xử lý | Điểm câu đó |
+|---|---|---|
+| `200` + SSE hoặc JSON hợp lệ, đọc được đáp án | Chấm | trắc nghiệm 1/0; bóc tách F1 theo trường |
+| `200` nhưng JSON không có `choices` | Lỗi "không phải chat completion" | 0 |
+| `200` nhưng không đọc được đáp án (sai câu nhắc định dạng) | Ghi "không đọc được" | 0 |
+| HTTP `4xx`, `5xx` (kể cả `429`) | Lỗi, hiện mã HTTP và 200 ký tự đầu của body | 0 |
+| Không kết nối được | Lỗi | 0 |
+| Quá timeout đội đã cấu hình (≤ 60 s) | Quá giờ | 0 |
+| Redirect `3xx` | Không theo, lỗi | 0 |
+
+**Kiểm tra kết nối.** Đầu mỗi lượt, máy chủ thi gửi một câu mẫu theo đúng cách trên tới cả 3 đội và hiện kết quả (đáp án đọc được,
+đúng/sai, độ trễ, TTFT). Đội hoặc BTC bấm kiểm tra lại được. Ở bước Cấu hình, khung chat thử cũng gọi endpoint này.

@@ -1,0 +1,67 @@
+---
+sidebar_position: 8
+title: Tự kiểm
+description: Lệnh tự kiểm hệ thống của đội trên VM trước buổi tập dượt và tổng duyệt.
+---
+
+# Tự kiểm trước buổi tổng duyệt
+
+Chạy các lệnh dưới đây **trên VM của đội**, gọi thẳng dịch vụ ở `127.0.0.1:26000` (không qua cổng HTTPS của BTC). Ở buổi tập dượt và
+tổng duyệt, BTC gọi lại các endpoint này qua HTTPS từ máy chủ thi.
+
+## Danh mục
+
+- [ ] `GET /api/health` trả `200`, `"status": "ok"` trong ≤ 5 s; `capabilities`, `models[]`, `index.corpus_sha256` khai đúng.
+- [ ] `GET /v1/models` liệt kê đúng mô hình sinh đã đăng ký (dùng chung C1 và C2).
+- [ ] `POST /v1/chat/completions` (`stream: true`) trả SSE kết thúc bằng `data: [DONE]`, đáp án nằm trong `delta.content`, đúng câu nhắc
+      định dạng, trong thời gian timeout đội sẽ cấu hình (≤ 60 s).
+- [ ] `POST /api/generate` với `stream: false` trả JSON có `answer`, `citations`; với `stream: true` trả SSE kết thúc bằng `done`.
+- [ ] Chữ hiện dần (proxy không buffer): `curl -N` thấy từng `token` tới, không dồn một cục ở cuối.
+- [ ] Gửi lại cùng `request_id` (`attempt: 2`) không chạy trùng; ngắt `curl` giữa chừng thì việc đang chạy bị huỷ (xem log của đội).
+- [ ] `trace.external_calls` = 0. Trên VM, `curl -m5 https://huggingface.co` phải **thất bại** (sau khi BTC khoá mạng).
+- [ ] `POST /api/ingest` trả `202` ngay (không chờ index); gửi lại cùng `sha256` trả `200` với job cũ; tệp quá cỡ trả `413`.
+- [ ] `GET /api/ingest/{job_id}` với `Accept: text/event-stream` chạy tới `done`; có `: ping` khi lâu không có sự kiện.
+- [ ] Mọi mô hình đang chạy có trong `model-registry.json`, hash khớp.
+
+## Lệnh mẫu
+
+```bash title="Health, params, mô hình"
+curl -s -m5 http://127.0.0.1:26000/api/health | python3 -m json.tool
+curl -s -m5 http://127.0.0.1:26000/api/params | python3 -m json.tool
+curl -s -m5 http://127.0.0.1:26000/v1/models | python3 -m json.tool
+```
+
+```bash title="C1: một câu trắc nghiệm, stream"
+curl -sN http://127.0.0.1:26000/v1/chat/completions -H 'Content-Type: application/json' -d '{
+  "model": "team-model", "stream": true, "stream_options": {"include_usage": true},
+  "messages": [{"role": "user", "content": "Theo Luật Cư trú 2020, công dân phải đăng ký tạm trú khi đến sinh sống ở nơi ngoài nơi thường trú từ bao nhiêu ngày trở lên?\n\nA. 15 ngày\nB. 30 ngày\nC. 45 ngày\nD. 60 ngày\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D)."}]
+}'
+```
+
+```bash title="C2: generate, JSON (như public test)"
+curl -s -m120 http://127.0.0.1:26000/api/generate -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{
+  "query": "Xe mô tô vượt đèn đỏ bị phạt bao nhiêu? Nêu căn cứ.",
+  "session_id": "tu-kiem-1", "history": [], "params": {}, "stream": false, "request_id": "tk-1"
+}' | python3 -m json.tool
+```
+
+```bash title="C2: generate, stream (như BGK hỏi)"
+curl -sN -m120 http://127.0.0.1:26000/api/generate -H 'Content-Type: application/json' -H 'Accept: text/event-stream, application/json' -d '{
+  "query": "Xe mô tô vượt đèn đỏ bị phạt bao nhiêu?",
+  "session_id": "tu-kiem-2", "history": [], "params": {}, "stream": true, "request_id": "tk-2", "attempt": 1
+}'
+```
+
+```bash title="C2: nạp tệp và theo dõi"
+SHA=$(sha256sum mau.pdf | cut -d' ' -f1)
+curl -s http://127.0.0.1:26000/api/ingest \
+  -F "file=@mau.pdf;type=application/pdf" \
+  -F "meta={\"file_id\":\"f-test\",\"name\":\"mau.pdf\",\"mime\":\"application/pdf\",\"size\":$(stat -c%s mau.pdf),\"sha256\":\"$SHA\",\"group\":\"A\",\"sent_at\":\"$(date -u +%FT%TZ)\",\"request_id\":\"ing-test-1\",\"attempt\":1};type=application/json"
+# → {"job_id": "...", "status": "queued"}
+curl -sN http://127.0.0.1:26000/api/ingest/<job_id> -H 'Accept: text/event-stream'
+```
+
+## Hệ thống mẫu
+
+BTC phát hệ thống mẫu `mockrag` làm đúng hợp đồng Challenge 2 (stream, căn cứ theo Điều, nhớ `history`, `/api/ingest` và tiến độ nạp),
+để đội dùng làm khung và đối chiếu hành vi. Mã nguồn gửi kèm tài liệu kỹ thuật.

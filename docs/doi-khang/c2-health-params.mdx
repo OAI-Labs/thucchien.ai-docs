@@ -1,0 +1,134 @@
+---
+sidebar_position: 5
+title: "C2: Health và Params"
+description: GET /api/health (kết nối, khả năng, mô hình) và GET /api/params (tham số đội cấu hình được).
+---
+
+import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/components/ApiReferenceLayout';
+import ApiParameter from '@site/src/components/ApiParameter';
+import Badge from '@site/src/components/Badge';
+
+# Challenge 2: Health và Params
+
+## <Badge method="GET" /> `/api/health`
+
+Báo hệ thống của đội đang chạy và khai các khả năng. Máy chủ thi gọi trước mỗi bảng (BTC kiểm tra 10 phút trước giờ), trước mỗi lần chạy
+public test, và khi đội bấm "Kiểm tra". Phải trả `200` JSON trong **≤ 5 giây**.
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+### Phản hồi
+
+<ApiParameter name="status" type="string" required>
+Phải là `"ok"` khi hệ thống sẵn sàng. Giá trị khác (ví dụ `"loading"`) là lỗi kết nối.
+</ApiParameter>
+<ApiParameter name="model" type="string">
+Chỉ để hiển thị, ví dụ `"team-model + bge-m3"`.
+</ApiParameter>
+<ApiParameter name="index_docs" type="integer">
+Chỉ để hiển thị: số văn bản trong index.
+</ApiParameter>
+<ApiParameter name="capabilities" type="array">
+Khả năng đội có (bảng dưới). Không khai thì coi như không có.
+</ApiParameter>
+<ApiParameter name="ingest" type="object">
+`{"accept": [đuôi tệp], "max_bytes"}`. BTC không gửi tệp mà đội không nhận, và báo trước trên màn hình đội.
+</ApiParameter>
+<ApiParameter name="events" type="object">
+`{"query": [tên sự kiện], "ingest": [tên sự kiện]}`: đội khai mình gửi sự kiện nào, để màn hình không dựng khung trống.
+</ApiParameter>
+<ApiParameter name="display" type="array">
+Tối đa 2 kiểu khung đội muốn hiện trên màn khán giả, ví dụ `["graph", "grade"]`.
+</ApiParameter>
+<ApiParameter name="models" type="array">
+Mọi mô hình đang phục vụ: `{"role", "id", "revision"?, "base"?, "params_b", "weights_sha256", "served_by"}`. Phải khớp đăng ký mô hình
+(`model-registry.json`), kể cả mô hình sinh dùng chung với C1.
+</ApiParameter>
+<ApiParameter name="index" type="object" isEnd>
+`{"docs", "chunks"?, "corpus_sha256", "built_at"?, "graph"?}`. BTC so `corpus_sha256` trước và sau mỗi bảng.
+</ApiParameter>
+
+#### `capabilities`
+
+| Giá trị | Nghĩa | Không khai thì |
+|---|---|---|
+| `ingest` | có `POST /api/ingest` | nút "Nạp vào hệ thống" bị mờ, ghi "đội chưa hỗ trợ" |
+| `ingest_events` | `GET /api/ingest/{job_id}` trả SSE | máy chủ hỏi JSON |
+| `query_events` | `/api/generate` gửi sự kiện hiển thị | màn hình chỉ có chữ và căn cứ |
+| `query_images` | nhận `images` trong `/api/generate` | máy chủ không gửi ảnh |
+| `search` | có `POST /api/search` | không gọi |
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Phản hồi 200: tối thiểu"
+{"status": "ok", "model": "qwen3-32b-sft + bge-m3", "index_docs": 128}
+```
+
+```json title="Phản hồi 200: đầy đủ"
+{
+  "status": "ok",
+  "model": "team-b2/qwen3vl-32b-sft-v3 + Qwen3-Embedding-4B",
+  "index_docs": 412,
+  "capabilities": ["ingest", "ingest_events", "query_events", "query_images", "search"],
+  "ingest": {"accept": [".pdf", ".docx", ".txt", ".md", ".png", ".jpg"], "max_bytes": 5242880},
+  "events": {"query": ["stage", "queries", "retrieval", "grade", "graph", "usage"],
+             "ingest": ["status", "stage", "stats", "done", "error"]},
+  "display": ["graph", "grade"],
+  "models": [
+    {"role": "generation", "id": "team-b2/qwen3vl-32b-sft-v3", "base": "Qwen/Qwen3-VL-32B-Instruct", "params_b": 32.8, "weights_sha256": "<sha256>", "served_by": "vllm:8001"},
+    {"role": "embedding", "id": "Qwen/Qwen3-Embedding-4B", "revision": "<commit>", "params_b": 4.02, "weights_sha256": "<sha256>", "served_by": "tei:8002"},
+    {"role": "reranker", "id": "Qwen/Qwen3-Reranker-4B", "revision": "<commit>", "params_b": 4.02, "weights_sha256": "<sha256>", "served_by": "vllm:8003"}
+  ],
+  "index": {"docs": 412, "chunks": 18450, "corpus_sha256": "<sha256>", "built_at": "2026-12-01T09:30:00Z",
+            "graph": {"entities": 9120, "relations": 21400, "extractor_model": "team-b2/qwen3vl-32b-sft-v3"}}
+}
+```
+
+```json title="Phản hồi 200: chưa sẵn sàng (bị tính là lỗi)"
+{"status": "loading", "model": "team-model"}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+### Trạng thái
+
+| Tình huống | Máy chủ thi xử lý |
+|---|---|
+| `200` và `status` = `"ok"` | Kết nối tốt (xanh) |
+| `200` và `status` khác `"ok"` | Lỗi kết nối, hiện "status &lt;giá trị&gt;" |
+| HTTP khác `2xx`, không kết nối được, quá 5 s | Lỗi kết nối. Ở public test: không chạy, không trừ lượt |
+
+## <Badge method="GET" /> `/api/params`
+
+Tuỳ chọn. Khai các tham số để màn hình đội dựng form; giá trị đội lưu được gửi lại trong `params` của
+[`/api/generate`](./c2-generate). Máy chủ gọi cùng lúc với health (chung hạn 5 s).
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+<ApiParameter name="params" type="array" required isEnd>
+Tối đa 50 tham số: `{"name", "type", "default"?, "min"?, "max"?, "options"?, "description"?}`. `type`: `integer`, `number`, `boolean`,
+`string`, `enum` (kèm `options`). Chuỗi ≤ 4 000 byte.
+</ApiParameter>
+
+Máy chủ kiểm giá trị theo khoảng và lựa chọn trước khi lưu. Không có endpoint này, endpoint lỗi, hoặc quá 50 tham số: đội vẫn lưu
+được `params` tự do (≤ 16 KB). Đội sửa tham số được trong thời gian public test; hết public test thì khoá.
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Phản hồi 200"
+{"params": [
+  {"name": "top_k", "type": "integer", "default": 5, "min": 1, "max": 20, "description": "Số đoạn truy xuất"},
+  {"name": "mode", "type": "enum", "options": ["hybrid", "dense", "bm25"], "default": "hybrid"},
+  {"name": "temperature", "type": "number", "min": 0, "max": 1},
+  {"name": "rerank", "type": "boolean", "default": true},
+  {"name": "system_prompt", "type": "string"}
+]}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
