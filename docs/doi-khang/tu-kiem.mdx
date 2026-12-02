@@ -12,7 +12,7 @@ tổng duyệt, BTC gọi lại các endpoint này qua HTTPS từ máy chủ thi
 ## Danh mục
 
 - [ ] `GET /api/health` trả `200`, `"status": "ok"` trong ≤ 5 s; `capabilities`, `models[]`, `index.corpus_sha256` khai đúng.
-- [ ] `GET /v1/models` liệt kê đúng mô hình sinh đã đăng ký (dùng chung C1 và C2).
+- [ ] `GET /v1/models` trả `200` trong ≤ 5 s, `data[].id` đúng mô hình sinh đã đăng ký (dùng chung C1 và C2), có `max_model_len`.
 - [ ] `POST /v1/chat/completions` (`stream: true`) trả SSE kết thúc bằng `data: [DONE]`, đáp án nằm trong `delta.content`, đúng câu nhắc
       định dạng, trong thời gian timeout đội sẽ cấu hình (≤ 60 s).
 - [ ] `POST /api/generate` với `stream: false` trả JSON có `answer`, `citations`; với `stream: true` trả SSE kết thúc bằng `done`.

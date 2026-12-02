@@ -156,14 +156,70 @@ data: [DONE]
 
 ## <Badge method="GET" /> `/v1/models` {#get-v1models}
 
-Khuyến nghị. Lúc kiểm tra kết nối, máy chủ thi gọi `GET /v1/models` (timeout 5 s) để lấy giới hạn token đầu ra của mô hình đội đang
-cấu hình; form Cấu hình giới hạn `max_tokens` theo giá trị này. Trường được đọc, theo thứ tự: `max_output_tokens`,
-`max_completion_tokens`, `top_provider.max_completion_tokens`, `max_tokens`, `max_model_len`, `context_length`. Không có endpoint
-hoặc không có trường nào thì dùng mức BTC đặt. vLLM trả sẵn dạng dưới đây.
+**Bắt buộc.** Danh sách mô hình đang phục vụ trên endpoint, chuẩn OpenAI (vLLM, SGLang trả sẵn). Máy chủ thi và BTC dùng để:
+
+| Lúc | Dùng để | Timeout |
+|---|---|---|
+| Kiểm tra kết nối đầu mỗi lượt C1 | Lấy giới hạn token đầu ra của mô hình đội đang cấu hình; form Cấu hình giới hạn `max_tokens` theo giá trị này | 5 s |
+| T−1, trước và sau mỗi bảng | BTC đối chiếu danh sách mô hình đang phục vụ với đăng ký mô hình (`model-registry.json`); thừa hoặc thiếu mô hình là không đạt | — |
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+### Phản hồi `200`
+
+<ApiParameter name="object" type="string">
+`"list"`.
+</ApiParameter>
+<ApiParameter name="data" type="array" required isEnd>
+Mỗi mô hình đang phục vụ một phần tử (đối tượng dưới).
+</ApiParameter>
+
+#### Đối tượng mô hình
+
+<ApiParameter name="id" type="string" required>
+Tên mô hình, đúng giá trị đội đặt ở trường `model` khi cấu hình C1, và đúng `id` trong đăng ký mô hình. Mô hình sinh dùng chung cho C1 và
+C2 nên chỉ có một `id`.
+</ApiParameter>
+<ApiParameter name="max_model_len" type="integer">
+Khuyến nghị. Giới hạn token của mô hình (vLLM). Máy chủ thi đọc giới hạn theo thứ tự `max_output_tokens`, `max_completion_tokens`,
+`top_provider.max_completion_tokens`, `max_tokens`, `max_model_len`, `context_length`; trường đầu tiên có giá trị được dùng.
+</ApiParameter>
+<ApiParameter name="object, owned_by, created" type="string, string, integer" isEnd>
+Tuỳ chọn, chuẩn OpenAI.
+</ApiParameter>
+
+### Cách máy chủ thi chọn mô hình
+
+Tìm phần tử có `id` trùng `model` đội cấu hình. Không trùng mà danh sách chỉ có một mô hình thì dùng mô hình đó. Không tìm được thì
+`max_tokens` theo mức BTC đặt (mặc định 4096).
+
+</LeftColumn>
+<RightColumn>
+
+```bash title="Request"
+curl -s https://<tên miền của đội>/v1/models -H "Authorization: Bearer <key>"
+```
 
 ```json title="Phản hồi 200 (vLLM)"
-{"object": "list", "data": [{"id": "team-model", "object": "model", "owned_by": "vllm", "max_model_len": 32768}]}
+{
+  "object": "list",
+  "data": [
+    {"id": "team-model", "object": "model", "created": 1764633600, "owned_by": "vllm", "max_model_len": 32768}
+  ]
+}
 ```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+### Trạng thái
+
+| Đội trả | Máy chủ thi xử lý |
+|---|---|
+| `200` có mô hình trùng `model` (hoặc chỉ một mô hình) và có trường giới hạn | Form Cấu hình giới hạn `max_tokens` theo mô hình ("theo model") |
+| `200` nhưng không có trường giới hạn, hoặc không tìm được mô hình | `max_tokens` theo mức BTC đặt ("theo BTC") |
+| HTTP lỗi, không kết nối được, quá 5 s | Như trên; kiểm tra kết nối vẫn chạy bằng câu mẫu. Nhưng thiếu endpoint này là vi phạm hợp đồng: BTC không đối chiếu được đăng ký mô hình |
 
 ## Trạng thái và cách máy chủ thi xử lý
 
