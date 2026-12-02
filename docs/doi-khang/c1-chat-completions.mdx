@@ -185,9 +185,24 @@ C2 nên chỉ có một `id`.
 Khuyến nghị. Giới hạn token của mô hình (vLLM). Máy chủ thi đọc giới hạn theo thứ tự `max_output_tokens`, `max_completion_tokens`,
 `top_provider.max_completion_tokens`, `max_tokens`, `max_model_len`, `context_length`; trường đầu tiên có giá trị được dùng.
 </ApiParameter>
-<ApiParameter name="object, owned_by, created" type="string, string, integer" isEnd>
-Tuỳ chọn, chuẩn OpenAI.
+<ApiParameter name="root, parent" type="string" >
+vLLM tự điền: `root` là đường dẫn hoặc repo trọng số thật (`--model`, hoặc đường dẫn adapter LoRA); `parent` là mô hình nền của adapter
+LoRA, `null` với mô hình thường. BTC dùng khi đối chiếu đăng ký.
 </ApiParameter>
+<ApiParameter name="object, owned_by, created, permission" type="mixed" isEnd>
+Tuỳ chọn, chuẩn OpenAI; vLLM trả sẵn.
+</ApiParameter>
+
+Phản hồi mặc định của vLLM (`vllm serve … --served-model-name team-model --max-model-len 32768`) đã đúng hợp đồng: `id` là
+`--served-model-name`, `max_model_len` là độ dài ngữ cảnh đã cấu hình. Đặt `--served-model-name` đúng tên đã đăng ký.
+
+:::warning[`max_model_len` là tổng ngữ cảnh]
+`max_model_len` gồm cả prompt và đầu ra. Form Cấu hình cho đặt `max_tokens` tới giá trị này, nhưng nếu độ dài prompt (câu hỏi, system
+prompt, ảnh) cộng `max_tokens` vượt `max_model_len` thì vLLM trả `400` và câu đó 0 điểm. Đặt `max_tokens` chừa chỗ cho prompt.
+:::
+
+**Mô hình chạy dạng LoRA:** `/v1/models` có thêm thẻ của adapter (`parent` = mô hình nền, `max_model_len` = `null`). Đặt `model` của C1
+là tên adapter; khi đó máy chủ thi không đọc được giới hạn từ thẻ adapter và `max_tokens` theo mức BTC đặt.
 
 ### Cách máy chủ thi chọn mô hình
 
@@ -201,11 +216,34 @@ Tìm phần tử có `id` trùng `model` đội cấu hình. Không trùng mà d
 curl -s https://<tên miền của đội>/v1/models -H "Authorization: Bearer <key>"
 ```
 
-```json title="Phản hồi 200 (vLLM)"
+```json title="Phản hồi 200: mặc định của vLLM"
 {
   "object": "list",
   "data": [
-    {"id": "team-model", "object": "model", "created": 1764633600, "owned_by": "vllm", "max_model_len": 32768}
+    {
+      "id": "team-model",
+      "object": "model",
+      "created": 1796169600,
+      "owned_by": "vllm",
+      "root": "Qwen/Qwen3-32B",
+      "parent": null,
+      "max_model_len": 32768,
+      "permission": [
+        {"id": "modelperm-9f2c4e1a7b3d5e60", "object": "model_permission", "created": 1796169600,
+         "allow_create_engine": false, "allow_sampling": true, "allow_logprobs": true, "allow_search_indices": false,
+         "allow_view": true, "allow_fine_tuning": false, "organization": "*", "group": null, "is_blocking": false}
+      ]
+    }
+  ]
+}
+```
+
+```json title="Phản hồi 200: mô hình chạy dạng LoRA"
+{
+  "object": "list",
+  "data": [
+    {"id": "Qwen/Qwen3-32B", "object": "model", "owned_by": "vllm", "root": "Qwen/Qwen3-32B", "parent": null, "max_model_len": 32768},
+    {"id": "team-model", "object": "model", "owned_by": "vllm", "root": "/models/team-lora", "parent": "Qwen/Qwen3-32B", "max_model_len": null}
   ]
 }
 ```
