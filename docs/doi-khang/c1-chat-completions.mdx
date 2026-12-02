@@ -27,7 +27,7 @@ Máy chủ thi dựng body từ cấu hình đội lưu ở bước Cấu hình 
 Tên mô hình sinh đã đăng ký, đúng như vLLM trả ở `/v1/models`; ≤ 200 ký tự.
 </ApiParameter>
 <ApiParameter name="messages" type="array" required>
-`system` (system prompt của đội, nếu có, ≤ 8 000 byte), rồi một `user` chứa câu hỏi kèm câu nhắc định dạng đáp án (xem dưới).
+`system` (system prompt của đội, nếu có, ≤ 8 000 ký tự; BTC có thể đổi mức này), rồi một `user` chứa câu hỏi kèm câu nhắc định dạng đáp án (xem dưới).
 Câu có tệp đính kèm thì `content` là mảng các phần (bảng "Tệp đính kèm").
 </ApiParameter>
 <ApiParameter name="stream" type="boolean" required>
@@ -40,7 +40,8 @@ Luôn `true`, kèm `stream_options: {"include_usage": true}`. Đội được tr
 (0, 1].
 </ApiParameter>
 <ApiParameter name="max_tokens" type="integer">
-1–4096.
+Từ 1 tới giới hạn của mô hình: máy chủ thi đọc ở [`GET /v1/models`](#get-v1models) lúc kiểm tra kết nối (vLLM báo
+`max_model_len`). Mô hình không báo thì theo mức BTC đặt (mặc định 4096).
 </ApiParameter>
 <ApiParameter name="seed" type="integer">
 Tuỳ chọn.
@@ -152,6 +153,17 @@ data: [DONE]
 
 </RightColumn>
 </ApiReferenceLayout>
+
+## <Badge method="GET" /> `/v1/models` {#get-v1models}
+
+Khuyến nghị. Lúc kiểm tra kết nối, máy chủ thi gọi `GET /v1/models` (timeout 5 s) để lấy giới hạn token đầu ra của mô hình đội đang
+cấu hình; form Cấu hình giới hạn `max_tokens` theo giá trị này. Trường được đọc, theo thứ tự: `max_output_tokens`,
+`max_completion_tokens`, `top_provider.max_completion_tokens`, `max_tokens`, `max_model_len`, `context_length`. Không có endpoint
+hoặc không có trường nào thì dùng mức BTC đặt. vLLM trả sẵn dạng dưới đây.
+
+```json title="Phản hồi 200 (vLLM)"
+{"object": "list", "data": [{"id": "team-model", "object": "model", "owned_by": "vllm", "max_model_len": 32768}]}
+```
 
 ## Trạng thái và cách máy chủ thi xử lý
 

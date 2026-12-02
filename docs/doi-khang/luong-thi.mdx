@@ -1,0 +1,127 @@
+---
+sidebar_position: 9
+title: Luồng thi trên nền tảng
+description: Màn hình đội thi và màn khán giả ở từng bước của Challenge 1 và Challenge 2.
+---
+
+# Luồng thi trên nền tảng
+
+Trang này cho thấy **màn hình của đội thi** (đăng nhập bằng tài khoản đội, trang **Thi đấu**) và **màn khán giả** ở từng bước. BTC
+điều khiển các bước; đội không chuyển bước được.
+
+:::note[Ảnh minh hoạ]
+Ảnh chụp trên môi trường thử với **dữ liệu mẫu**: tên đội, câu hỏi, tài liệu và hệ thống của đội là giả lập (hệ thống mẫu của BTC).
+Giao diện có thể thay đổi nhỏ trước ngày thi. URL endpoint trong ảnh là địa chỉ thử; ngày thi BTC cấu hình sẵn
+`https://<tên miền của đội>` (xem [Hợp đồng API](./hop-dong-api#kien-truc-ket-noi)).
+:::
+
+## Challenge 1
+
+Mỗi bảng thi 3 lượt. Mỗi lượt một đội chọn một chủ đề chưa được chọn; cả 3 đội trả lời bộ câu của chủ đề đó qua
+[`/v1/chat/completions`](./c1-chat-completions). Thanh bước ở đầu màn hình cho biết bước hiện tại.
+
+### 1. Chờ BTC bắt đầu lượt
+
+![Màn đội C1: chờ BTC bắt đầu lượt](./img/c1-01-cho.webp)
+
+### 2. Kiểm tra kết nối hệ thống thi
+
+Máy chủ thi gửi một câu mẫu tới endpoint của từng đội và hiện kết quả: kết nối, mô hình, TTFT và thời gian, đáp án của câu mẫu. Đội sửa
+URL, mô hình, API key, timeout rồi bấm **Lưu & kiểm tra** nếu cần. Bên phải là trạng thái kết nối của cả bảng.
+
+![Màn đội C1: kiểm tra kết nối](./img/c1-02-kiem-tra-ket-noi.webp)
+
+### 3. Chọn chủ đề
+
+Đội đến lượt đọc tên chủ đề; BTC ghi nhận trên hệ thống. Chủ đề đã chọn không chọn lại được.
+
+![Màn đội C1: chọn chủ đề](./img/c1-03-chon-chu-de.webp)
+
+### 4. Cấu hình (3 phút)
+
+Đội chỉnh mô hình, system prompt, timeout, effort, temperature, top P, max tokens và bấm **Lưu cấu hình**. Khung **Thử prompt** bên
+phải gửi câu hỏi thử (kèm tệp như câu hỏi thật) tới endpoint với cấu hình đang soạn. Hết giờ, máy chủ tự khoá và dùng cấu hình đã lưu
+gần nhất.
+
+![Màn đội C1: cấu hình](./img/c1-04-cau-hinh.webp)
+
+### 5. Hết giờ cấu hình
+
+Cấu hình được ghi nhận và khoá; mọi nút bị khoá.
+
+![Màn đội C1: cấu hình đã khoá](./img/c1-05-da-khoa.webp)
+
+### 6. Mô hình dự đoán
+
+Máy chủ gửi lần lượt từng câu của chủ đề tới từng đội; đội nhanh không phải chờ đội chậm. Mỗi ô là một câu: đúng, sai, quá giờ, hoặc
+đang hỏi. Bên phải là điểm lượt và cấu hình đã ghi nhận.
+
+![Màn đội C1: mô hình dự đoán](./img/c1-06-mo-hinh-du-doan.webp)
+
+Màn khán giả cùng lúc: tiến độ của cả 3 đội, đường đua số câu đúng theo thời gian, kết quả đúng / sai / timeout.
+
+![Màn khán giả C1: bảng xếp hạng trực tiếp](./img/c1-07-bang-xep-hang.webp)
+
+### 7. Kết thúc lượt
+
+![Màn đội C1: kết thúc lượt, chờ lượt sau](./img/c1-08-xong-luot.webp)
+
+## Challenge 2
+
+Một bảng gồm public test 15 phút, rồi BGK đặt câu hỏi, rồi BGK chấm điểm. Hệ thống của đội trả lời qua
+[`/api/generate`](./c2-generate); tài liệu vào hệ thống qua [`/api/ingest`](./c2-ingest).
+
+### 1. Chờ BTC bắt đầu bảng thi
+
+Trước khi bảng bắt đầu, màn đội chỉ hiện thông báo chờ; chưa sửa hay kiểm tra endpoint được.
+
+![Màn đội C2: chờ BTC bắt đầu bảng thi](./img/c2-01-cho.webp)
+
+### 2. Public test (15 phút)
+
+- **Public test:** bấm **Chạy qua /api/generate** để máy chủ gọi hệ thống của đội với bộ câu public test (20 lần nộp mỗi bảng;
+  health lỗi thì không tính lần nộp). **Tải đề public test** để đọc câu hỏi.
+- **Endpoint / API:** các tab `/api/generate`, `/api/search`, `/api/ingest`, `/api/health`, `/api/params`, mỗi tab có trạng thái. Đội
+  sửa URL, key, timeout, tham số (form dựng từ `/api/params`) và bấm **Kiểm tra kết nối**, **Lưu cấu hình** trong thời gian này.
+- **Kho dữ liệu:** tải từng tài liệu của bảng (link hết hạn khi hết public test) và **Nạp vào hệ thống**.
+- **Leaderboard public test:** điểm cao nhất, lần cuối, số lần nộp của 3 đội.
+
+![Màn đội C2: public test](./img/c2-02-public-test.webp)
+
+Sau khi chạy: kết quả từng lần nộp, và bước **kiểm đường nạp** (máy chủ gửi một tệp mẫu vào `/api/ingest` và hiện từng bước đội báo).
+
+![Màn đội C2: public test đã chạy](./img/c2-03-public-test-da-chay.webp)
+
+Màn khán giả trong lúc public test:
+
+![Màn khán giả C2: leaderboard public test](./img/c2-04-khan-gia-leaderboard-public.webp)
+
+### 3. Nạp tài liệu của bảng
+
+Bấm **Nạp tất cả tài liệu vào hệ thống** hoặc **Nạp vào hệ thống** từng tài liệu. Màn hình hiện mọi bước đội báo qua
+[`GET /api/ingest/{job_id}`](./c2-ingest) (đọc tệp, chia đoạn, embed, đánh chỉ mục…), bộ đếm và dòng thời gian; nạp lỗi thì bấm
+**Nạp lại**.
+
+![Màn đội C2: đang nạp tài liệu](./img/c2-05-nap-tai-lieu-dang-chay.webp)
+
+![Màn đội C2: nạp tài liệu xong](./img/c2-06-nap-tai-lieu-xong.webp)
+
+### 4. Hết giờ public test
+
+Cấu hình endpoint của đội bị khoá; link tài liệu hết hạn.
+
+![Màn đội C2: hết giờ public test](./img/c2-07-het-public-test.webp)
+
+### 5. BGK đặt câu hỏi: tệp BGK
+
+Khi BGK gửi tệp, tệp hiện cùng lúc cho cả 3 đội (tên, sha256 rút gọn, đồng hồ 5 phút). Đội tải tệp về để đọc, và bấm **Nạp vào hệ
+thống** để máy chủ gửi tệp vào `/api/ingest` của đội; tiến độ hiện như ở bước 3.
+
+![Màn đội C2: tệp BGK](./img/c2-08-tep-bgk.webp)
+
+![Màn đội C2: tệp BGK đã nạp](./img/c2-09-tep-bgk-da-nap.webp)
+
+:::info[Phần hỏi đáp]
+Ảnh màn hình phần BGK hỏi đáp (câu hỏi, câu trả lời của đội hiện dần, màn khán giả 3 cột) sẽ được bổ sung sau khi BTC hoàn thiện giao
+diện gửi ảnh và tệp kèm câu hỏi.
+:::
