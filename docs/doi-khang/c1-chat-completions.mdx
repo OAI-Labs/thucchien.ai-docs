@@ -40,8 +40,8 @@ Luôn `true`, kèm `stream_options: {"include_usage": true}`. Đội được tr
 (0, 1].
 </ApiParameter>
 <ApiParameter name="max_tokens" type="integer">
-Từ 1 tới giới hạn của mô hình: máy chủ thi đọc ở [`GET /v1/models`](#get-v1models) lúc kiểm tra kết nối (vLLM báo
-`max_model_len`). Mô hình không báo thì theo mức BTC đặt (mặc định 4096).
+Đội tự đặt. Trần trên form: giới hạn của mô hình nếu endpoint có [`GET /v1/models`](#get-v1models) (tuỳ chọn), không thì mức BTC
+đặt (mặc định 4096).
 </ApiParameter>
 <ApiParameter name="seed" type="integer">
 Tuỳ chọn.
@@ -156,12 +156,9 @@ data: [DONE]
 
 ## <Badge method="GET" /> `/v1/models` {#get-v1models}
 
-**Bắt buộc.** Danh sách mô hình đang phục vụ trên endpoint, chuẩn OpenAI (vLLM, SGLang trả sẵn). Máy chủ thi và BTC dùng để:
-
-| Lúc | Dùng để | Timeout |
-|---|---|---|
-| Kiểm tra kết nối đầu mỗi lượt C1 | Lấy giới hạn token đầu ra của mô hình đội đang cấu hình; form Cấu hình giới hạn `max_tokens` theo giá trị này | 5 s |
-| T−1, trước và sau mỗi bảng | BTC đối chiếu danh sách mô hình đang phục vụ với đăng ký mô hình (`model-registry.json`); thừa hoặc thiếu mô hình là không đạt | — |
+**Tuỳ chọn.** Danh sách mô hình đang phục vụ, chuẩn OpenAI; vLLM và SGLang trả sẵn, đội không phải làm thêm gì. Đội tự đặt `max_tokens`
+ở bước Cấu hình. Nếu endpoint có, lúc kiểm tra kết nối (timeout 5 s) máy chủ thi đọc giới hạn của mô hình để làm trần cho ô `max_tokens`
+trên form; không có thì trần là mức BTC đặt (mặc định 4096). Thiếu endpoint này không ảnh hưởng điểm.
 
 <ApiReferenceLayout>
 <LeftColumn>
@@ -257,7 +254,7 @@ curl -s https://<tên miền của đội>/v1/models -H "Authorization: Bearer <
 |---|---|
 | `200` có mô hình trùng `model` (hoặc chỉ một mô hình) và có trường giới hạn | Form Cấu hình giới hạn `max_tokens` theo mô hình ("theo model") |
 | `200` nhưng không có trường giới hạn, hoặc không tìm được mô hình | `max_tokens` theo mức BTC đặt ("theo BTC") |
-| HTTP lỗi, không kết nối được, quá 5 s | Như trên; kiểm tra kết nối vẫn chạy bằng câu mẫu. Nhưng thiếu endpoint này là vi phạm hợp đồng: BTC không đối chiếu được đăng ký mô hình |
+| HTTP lỗi, `404`, không kết nối được, quá 5 s | Như trên; kiểm tra kết nối vẫn chạy bình thường bằng câu mẫu |
 
 ## Trạng thái và cách máy chủ thi xử lý
 
