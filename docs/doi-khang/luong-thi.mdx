@@ -121,7 +121,32 @@ thống** để máy chủ gửi tệp vào `/api/ingest` của đội; tiến �
 
 ![Màn đội C2: tệp BGK đã nạp](./img/c2-09-tep-bgk-da-nap.webp)
 
-:::info[Phần hỏi đáp]
-Ảnh màn hình phần BGK hỏi đáp (câu hỏi, câu trả lời của đội hiện dần, màn khán giả 3 cột) sẽ được bổ sung sau khi BTC hoàn thiện giao
-diện gửi ảnh và tệp kèm câu hỏi.
-:::
+### 6. BGK đặt câu hỏi: câu hỏi kèm ảnh và tệp
+
+BGK nhập câu hỏi, chọn gửi cho một đội hoặc cả bảng. Câu hỏi có thể kèm tối đa 3 ảnh (png hoặc jpg, mỗi ảnh ≤ 1 MB) và tick các tệp BGK
+đã gửi mà câu hỏi nhắc tới. Máy chủ BTC gửi `images` và `file_ids` trong [`POST /api/generate`](./c2-generate); đội nào chưa khai
+`query_images` trong `/api/health` thì nhận câu hỏi không kèm ảnh.
+
+![Màn BGK: câu hỏi kèm ảnh, xem trước trước khi gửi](./img/c2-10-bgk-dinh-kem.webp)
+
+Câu hỏi, ảnh và tệp hiện cùng lúc trên màn BGK, màn đội và màn khán giả. Mỗi đội trả lời trong cột của mình.
+
+![Màn đội C2: câu hỏi của BGK kèm ảnh và tệp](./img/c2-13-doi-cau-hoi-co-tep.webp)
+
+### 7. Câu trả lời hiện dần
+
+Câu trả lời của đội hiện dần theo từng đoạn khi `/api/generate` trả về (stream), cùng các bước đội báo (truy xuất, sinh câu trả lời).
+Đội trả JSON một lần thì câu trả lời hiện đủ khi xong.
+
+![Màn BGK: câu trả lời của 3 đội đang hiện dần](./img/c2-12-bgk-tra-loi-hien-dan.webp)
+
+![Màn BGK: câu hỏi kèm ảnh và câu trả lời đầy đủ của 3 đội](./img/c2-11-bgk-cau-hoi-tra-loi.webp)
+
+### 8. Màn khán giả: 3 cột
+
+Màn khán giả hiện câu hỏi và ảnh ở trên, mỗi đội một cột: các bước, kết luận cỡ lớn và căn cứ. Câu trả lời BTC ẩn thì cột hiện
+"Câu trả lời đã được ẩn".
+
+![Màn khán giả: 3 cột, câu trả lời đang hiện dần](./img/c2-14-khan-gia-hien-dan.webp)
+
+![Màn khán giả: 3 cột, câu hỏi kèm ảnh](./img/c2-15-khan-gia-ba-cot.webp)
