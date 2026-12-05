@@ -1,0 +1,82 @@
+---
+sidebar_position: 2.5
+title: "Vòng 2: Video"
+description: "Hợp đồng API Vòng 2 (video tình huống): video_url, hội thoại nhiều lượt, cửa sổ ngữ cảnh và usage, dùng chung endpoint chat với Vòng 1."
+---
+
+# Vòng 2: Video tình huống
+
+Vòng 2 **không có endpoint mới**: máy chủ thi gọi cùng `POST /v1/chat/completions` như [Vòng 1](./c1-chat-completions) (cùng cấu hình
+đội, cùng SSE hoặc JSON, cùng bảng trạng thái, **không thử lại**). Khác Vòng 1 ở bốn điểm: câu hỏi kèm **video**, một video là một
+**phiên nhiều lượt**
+:::warning
+Các đội cần lưu ý không vượt quá cửa sổ ngữ cảnh, và BGK hỏi nối tiếp trên cùng phiên.
+:::
+
+## Cấu hình và giới hạn
+
+- Cấu hình **một lần cho cả vòng**.
+- Mỗi câu có giới hạn thời gian trả lời; Quá giờ thì câu đó không được chấm.
+
+## Gửi video
+
+Video gửi bằng `video_url` data URI base64, **đặt trước phần chữ** của tin nhắn đầu tiên. Định dạng mp4, webm hoặc mov; mỗi video
+có dung lượng dưới 100 MB. Proxy của đội phải nhận được request cỡ này (`client_max_body_size 100m`).
+
+```json title="Lượt 1: video rồi câu 1"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "max_tokens": 8192,
+  "messages": [
+    {"role": "system", "content": "system prompt của đội"},
+    {"role": "user", "content": [
+      {"type": "video_url", "video_url": {"url": "data:video/mp4;base64,AAAAIGZ0eXBpc29t"}},
+      {"type": "text", "text": "Câu 1. Biển báo nào xuất hiện đầu tiên?\n\nA. Biển 80\nB. Biển 60\nC. Biển cấm xe 2 bánh\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C).\n\nTệp đính kèm:\n1. tinh-huong-1.mp4 (video, video/mp4)"}
+    ]}
+  ]
+}
+```
+
+Máy chủ của đội không tải gì từ ngoài; mô hình lõi phải tự giải mã video.
+
+## Hội thoại nhiều lượt
+
+Một video là một phiên. Mỗi request của phiên mang **toàn bộ lịch sử**:
+
+| Lượt | `messages` |
+|---|---|
+| 1 | system prompt (nếu có), user = video + câu 1 |
+| k (câu k hoặc câu BGK hỏi thêm) | system prompt, các lượt trước của **chính đội** (user rồi assistant), user = câu mới, **chỉ chữ** |
+
+- Video chỉ nằm trong tin nhắn user đầu tiên, nhưng tin đó được gửi lại trong mọi request của phiên.
+- Lượt trước lỗi hoặc không có câu trả lời được thay bằng `(không có câu trả lời)` trong lịch sử, để vai luân phiên.
+- Video mới bắt đầu hội thoại mới (không nối lịch sử của tình huống cũ).
+- Câu BGK hỏi thêm không giới hạn số câu; không có định dạng bắt buộc, không chấm tự động.
+
+```json title="Lượt 2: lịch sử + câu 2 (chỉ chữ)"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "max_tokens": 6100,
+  "messages": [
+    {"role": "system", "content": "system prompt của đội"},
+    {"role": "user", "content": [
+      {"type": "video_url", "video_url": {"url": "data:video/mp4;base64,AAAAIGZ0eXBpc29t"}},
+      {"type": "text", "text": "Câu 1. Biển báo nào xuất hiện đầu tiên? …"}
+    ]},
+    {"role": "assistant", "content": "Đáp án: B"},
+    {"role": "user", "content": "Câu 2. Xe máy đi vào khung hình ở giây nào?"}
+  ]
+}
+```
+
+## Cửa sổ ngữ cảnh và `usage`
+- Màn hình đội hiện mức dùng cửa sổ (token đã dùng trên `max_model_len`).
+- **`usage` ở chunk cuối là bắt buộc.** Câu trả lời `200` không có `usage` (`prompt_tokens`, `completion_tokens`) bị từ chối và nhận 0 điểm, giống Vòng 1.
+
+## Trạng thái
+
+Các trạng thái xử lý tương tự [Vòng 1](./c1-chat-completions#trạng-thái-và-cách-máy-chủ-thi-xử-lý)

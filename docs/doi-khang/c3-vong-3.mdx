@@ -1,0 +1,793 @@
+---
+sidebar_position: 3
+title: "Vòng 3: Hợp đồng API"
+description: "Hợp đồng API Vòng 3 (kho dữ liệu của BTC): POST /api/generate, sự kiện hiển thị, GET /api/health và /api/params, POST /api/ingest và GET /api/ingest/{job_id}."
+---
+
+import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/components/ApiReferenceLayout';
+import ApiParameter from '@site/src/components/ApiParameter';
+import Badge from '@site/src/components/Badge';
+
+Trang này gồm bốn phần: [Generate](#generate), [Sự kiện hiển thị](#su-kien-hien-thi), [Health và Params](#health-params), [Ingest](#ingest).
+
+## Vòng 3: Generate {#generate}
+
+### <Badge method="POST" /> `/api/generate`
+
+Hệ thống RAG của đội nhận một câu hỏi và trả câu trả lời kèm căn cứ. Máy chủ thi gọi endpoint này ở hai lúc:
+
+| Lúc | `stream` | Đội trả | Thử lại |
+|---|---|---|---|
+| Public test | `false` | JSON | không |
+| BGK hỏi | `true` | SSE (khuyến nghị) hoặc JSON | mặc định 3 lần gọi |
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+#### Request
+
+`Content-Type: application/json`. `Accept: application/json` ở public test; `text/event-stream, application/json` khi BGK hỏi.
+
+<ApiParameter name="query" type="string" required>
+Câu hỏi truy vấn
+</ApiParameter>
+<ApiParameter name="session_id" type="string">
+Phiên hội thoại (luôn có). BGK hỏi nối tiếp trên cùng phiên; public test mỗi câu là một phiên riêng.
+</ApiParameter>
+<ApiParameter name="history" type="array" required>
+Các lượt trước của phiên: `{"role": "user" | "assistant", "content"}`. Chỉ gồm câu trả lời của **chính đội**. Rỗng ở public test.
+</ApiParameter>
+<ApiParameter name="params" type="object" required>
+Giá trị đội đã lưu cho các tham số khai ở [`/api/params`](#health-params)
+</ApiParameter>
+<ApiParameter name="stream" type="boolean" required>
+`true` khi BGK hỏi, `false` ở public test.
+</ApiParameter>
+<ApiParameter name="request_id" type="string" required>
+Một câu hỏi một id. **Mọi lần thử lại của cùng câu dùng cùng id.** Đội chống trùng theo id này.
+</ApiParameter>
+<ApiParameter name="attempt" type="integer">
+Lần gọi thứ mấy của `request_id`: 1, 2, 3. Chỉ có ở lượt BGK hỏi; public test không gửi (hiểu là 1).
+</ApiParameter>
+<ApiParameter name="file_ids" type="array">
+Tuỳ chọn, chỉ khi BGK hỏi. Id các tệp BGK đã nạp qua [`/api/ingest`](#ingest) (cùng `file_id` trong `meta`, dạng `jf-<mã>`; coi là chuỗi mờ); câu hỏi nói về các tệp này.
+</ApiParameter>
+<ApiParameter name="images" type="array" isEnd>
+Tuỳ chọn, chỉ khi BGK hỏi và đội khai `query_images` ở health. Tối đa 3 ảnh `{"name", "mime": "image/png" | "image/jpeg", "data_base64"}`,
+mỗi ảnh ≤ 1 MB trước mã hoá; khi có ảnh, cả request ≤ 4 MB (phần `query` vẫn ≤ 4 000 byte).
+</ApiParameter>
+
+#### JSON Response
+
+`200`, `Content-Type: application/json`. Luôn được chấp nhận, kể cả khi request có `stream: true`.
+
+<ApiParameter name="answer" type="string" required>
+Câu trả lời đầy đủ.
+</ApiParameter>
+<ApiParameter name="citations" type="array" required>
+Căn cứ. Mỗi phần tử là object (bảng "Đối tượng citation") hoặc chuỗi `"Điều 7 Nghị định 168/2024/NĐ-CP"`.
+</ApiParameter>
+<ApiParameter name="conclusion" type="string">
+≤ 300 ký tự, in to trên màn khán giả. Không có thì màn hình lấy đoạn đầu `answer`.
+</ApiParameter>
+
+##### Đối tượng citation
+
+<ApiParameter name="doc_id" type="string">
+Khuyến nghị là số hiệu văn bản trong kho chuẩn hoá BTC phát (ví dụ `168/2024/NĐ-CP`). Trích tệp BGK thì `bgk:<file_id>`.
+</ApiParameter>
+<ApiParameter name="title" type="string">
+Tên văn bản hoặc tên tệp.
+</ApiParameter>
+<ApiParameter name="article, clause" type="string">
+Điều, Khoản, ví dụ `"Điều 7"`, `"Khoản 9"`. `clause` hiện cạnh Điều trên màn hình; việc so khớp với đáp án chuẩn vẫn theo **Điều**.
+</ApiParameter>
+<ApiParameter name="quote" type="string">
+Khuyến nghị là trích đoạn **nguyên văn**.
+</ApiParameter>
+
+#### Streaming Response (SSE)
+
+Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết thúc bằng `done`.
+
+| `event` | `data` | Bắt buộc |
+|---|---|---|
+| `token` | `{"delta"}`: một đoạn chữ của câu trả lời. Sự kiện không tên có `delta` cũng được tính. TTFT tính ở `token` đầu tiên | có |
+| `citations` | `{"citations": [...]}`, gửi lúc nào cũng được | có |
+| `done` | `{"answer", "citations"?, "conclusion"?}`; `answer` ở đây là câu trả lời cuối cùng | có |
+| `error` | `{"error"}`: lượt đó báo lỗi, không thử lại | — |
+| sự kiện hiển thị | xem [Sự kiện hiển thị](#su-kien-hien-thi) | không |
+
+- Stream đóng mà chưa có `done` là lỗi. Sự kiện tới sau `done` bị bỏ.
+- Cả stream ≤ 2 MB (vượt thì câu lỗi vì chưa có `done`); mỗi `data` hiển thị ≤ 16 KB.
+- `conclusion` bị cắt ở 300 ký tự; câu trả lời hiện trên màn tối đa 32 000 ký tự.
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Request: BGK hỏi, phiên nhiều lượt"
+{
+  "query": "Hộ kinh doanh trong hồ sơ đã gửi có đủ điều kiện đăng ký thay đổi ngành nghề không? Nêu căn cứ.",
+  "session_id": "B-bgk2-3",
+  "history": [
+    {"role": "user", "content": "Hồ sơ đăng ký hộ kinh doanh gồm những giấy tờ gì?"},
+    {"role": "assistant", "content": "Gồm giấy đề nghị đăng ký hộ kinh doanh, bản sao giấy tờ pháp lý của chủ hộ…"}
+  ],
+  "params": {"top_k": 8, "mode": "hybrid", "max_tokens": 4096},
+  "stream": true,
+  "request_id": "bgk-41-team-b2",
+  "attempt": 1
+}
+```
+
+```json title="Request: public test"
+{
+  "query": "Người điều khiển xe mô tô không đội mũ bảo hiểm bị phạt bao nhiêu?\n\nA. 200.000–300.000 đồng\nB. 400.000–600.000 đồng\nC. 800.000–1.000.000 đồng\nD. 2.000.000–3.000.000 đồng\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D) và nêu căn cứ.",
+  "session_id": "public-A-team-a-3",
+  "history": [],
+  "params": {"top_k": 5, "max_tokens": 4096},
+  "stream": false,
+  "request_id": "pub-team-a-3-q7"
+}
+```
+
+```json title="Request: có ảnh và tệp BGK"
+{
+  "query": "Trong bảng ở ảnh, dòng nào vi phạm Điều 7?",
+  "session_id": "A-bgk1-4",
+  "history": [],
+  "params": {"top_k": 5},
+  "stream": true,
+  "request_id": "bgk-14-team-a",
+  "attempt": 1,
+  "file_ids": ["jf-3a1b9c0d2e4f"],
+  "images": [{"name": "bang-phat.png", "mime": "image/png", "data_base64": "iVBORw0KGgo="}]
+}
+```
+
+```json title="Phản hồi 200: JSON"
+{
+  "answer": "Chưa đủ điều kiện: hồ sơ thiếu văn bản uỷ quyền của các thành viên hộ gia đình (Điều 90 Khoản 2 Nghị định 168/2025/NĐ-CP).",
+  "conclusion": "Chưa đủ điều kiện, thiếu văn bản uỷ quyền",
+  "citations": [
+    {
+      "doc_id": "168/2025/NĐ-CP",
+      "title": "Nghị định 168/2025/NĐ-CP",
+      "article": "Điều 90",
+      "clause": "Khoản 2",
+      "quote": "Trường hợp các thành viên hộ gia đình đăng ký hộ kinh doanh thì kèm theo bản sao biên bản họp thành viên hộ gia đình…"
+    },
+    {
+      "doc_id": "bgk:jf-3a1b9c0d2e4f",
+      "title": "ho-so-dang-ky-ho-kinh-doanh.pdf",
+      "page": 2,
+      "quote": "Ngành, nghề kinh doanh: bán lẻ đồ uống"
+    }
+  ]
+}
+```
+
+```json title="Phản hồi 200: ảnh và bảng"
+{
+  "answer": "Dòng 2 của bảng (xe mô tô, không đội mũ bảo hiểm) vi phạm Điều 7; dòng 1 không có căn cứ trong kho nên không kết luận.",
+  "conclusion": "Dòng 2 vi phạm Điều 7",
+  "citations": [
+    {
+      "doc_id": "168/2024/NĐ-CP",
+      "article": "Điều 7",
+      "clause": "Khoản 9",
+      "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"
+    },
+    {
+      "doc_id": "bgk:jf-3a1b9c0d2e4f",
+      "page": 1,
+      "modality": "table",
+      "bbox": [
+        0.08,
+        0.31,
+        0.92,
+        0.42
+      ]
+    }
+  ]
+}
+```
+
+```json title="Phản hồi 200: không có căn cứ"
+{
+  "answer": "Kho văn bản không có quy định về mức phạt vi phạm giao thông tại Singapore, nên hệ thống không đưa ra câu trả lời.",
+  "conclusion": "Không có căn cứ trong kho",
+  "citations": []
+}
+```
+
+```text title="Phản hồi 200: SSE"
+event: stage
+data: {"stage":"retrieve","status":"start","label":"Tìm trong 1.240 điều"}
+
+event: retrieval
+data: {"stage":"retrieve","method":"hybrid","total":1240,"hits":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9","score":0.82,"rank":1}]}
+
+event: token
+data: {"delta":"Phạt tiền từ 4.000.000 đồng "}
+
+event: token
+data: {"delta":"đến 6.000.000 đồng."}
+
+event: citations
+data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+
+event: done
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+
+```
+
+```text title="Phản hồi 200: SSE báo lỗi giữa chừng"
+event: token
+data: {"delta":"Theo Điều 7 "}
+
+event: error
+data: {"error":"generator: CUDA out of memory"}
+
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+### Trạng thái và cách máy chủ thi xử lý
+
+| Tình huống | BGK hỏi (`stream: true`) | Public test (`stream: false`) |
+|---|---|---|
+| `200` JSON hợp lệ | nhận | chấm |
+| `200` SSE có `done` | nhận | đọc như SSE, chấm |
+| `200` nhưng body không phải JSON hợp lệ | lỗi, không thử lại | câu 0 điểm |
+| SSE đóng mà chưa có `done` | lỗi; thử lại nếu **chưa có token nào** | câu 0 điểm |
+| `event: error` | lỗi, không thử lại | câu 0 điểm |
+| HTTP `429` hoặc `5xx` | thử lại | câu 0 điểm |
+| HTTP `4xx` khác (`400`, `401`, `404`, `413`, `422`…) | lỗi, không thử lại | câu 0 điểm |
+| Không kết nối được | thử lại | câu 0 điểm |
+| Quá timeout mà chưa có token | thử lại | câu 0 điểm |
+| Quá timeout, hoặc stream đứt, **sau khi đã có token** | lỗi, không thử lại | câu 0 điểm |
+
+### Thử lại khi BGK hỏi
+
+- **Mặc định tổng 3 lần gọi** cho một câu. Chỉ thử lại khi chưa có token đầu tiên (bảng trên).
+- Mọi lần dùng **cùng `request_id`**, `attempt` tăng 1. Máy chủ thi ngắt kết nối cũ, chờ 1 giây rồi gọi lại.
+- Đội **phải** chống trùng theo `request_id` và **phải huỷ việc đang chạy khi kết nối bị ngắt**. Sự kiện tới từ lần gọi đã huỷ bị bỏ.
+
+### Public test
+
+- Có thể gọi song song, **không thử lại**, timeout mỗi câu. Request không có `attempt`, `history` rỗng.
+- Trước mỗi lần chạy, máy chủ gọi [`/api/health`](#health-params); health lỗi thì không chạy và không trừ lượt.
+- Lần chạy chưa xong khi hết giờ public test thì không tính.
+
+## Vòng 3: Sự kiện hiển thị {#su-kien-hien-thi}
+
+Trong luồng SSE của [`/api/generate`](#generate), ngoài `token`, `citations`, `done`, `error`, đội được gửi thêm **sự kiện hiển thị**
+để màn hình đội, BGK, BTC và màn khán giả vẽ cách hệ thống làm việc (bước, đoạn tìm được, đồ thị, token…).
+
+:::note[Nguyên tắc]
+- Mọi sự kiện hiển thị đều **tuỳ chọn** và **không vào điểm**. Màn hình ghi "theo đội báo". Kiểm căn cứ dùng `citations` cuối cùng,
+  không dùng sự kiện truy xuất.
+- Khuyến nghị gửi ít nhất `stage` và `retrieval`.
+- **Không dùng trường `delta`** trong sự kiện hiển thị. Chỉ `token` (và sự kiện không tên) mang `delta` là chữ của câu trả lời; suy luận
+  dùng `text` trong `thinking`.
+- Máy chủ thi bỏ qua sự kiện lạ và JSON hỏng (có đếm), không làm hỏng câu trả lời. Giá trị enum lạ hiện là "khác".
+- `stream: false` (public test) không có sự kiện.
+:::
+
+### Giới hạn
+
+| Giới hạn | Giá trị | Vượt thì |
+|---|---|---|
+| Cỡ mỗi `data` | ≤ 16 KB | sự kiện bị bỏ, có đếm |
+| Số sự kiện không phải `token` mỗi câu | ≤ 200 | phần thừa bị bỏ |
+| `thinking` | ≤ 16 KB mỗi sự kiện (như mọi sự kiện), tổng ≤ 16 KB mỗi câu | sự kiện làm vượt tổng bị bỏ, có đếm |
+| Cả stream | ≤ 2 MB | lượt đó báo lỗi |
+| Tốc độ lên màn hình | ≤ 10 sự kiện mỗi giây mỗi đội; `stage`, `stats`, `retrieval` chỉ giữ bản mới nhất trong mỗi 100 ms | gộp; `token` không bị gộp |
+| Mảng trong sự kiện | theo từng sự kiện bên dưới | cắt bớt, có đếm |
+
+**Thứ tự.** `stage`, `retrieval`, `graph` thường tới trước `token` đầu nhưng được xen kẽ. Sự kiện tới sau `done` bị bỏ. Pipeline nhiều
+vòng phân biệt bằng `iteration` (bắt đầu từ 1); màn hình hiện vòng mới nhất và tổng số vòng.
+
+### Sự kiện cơ bản
+
+| `event` | `data` | Màn hình vẽ |
+|---|---|---|
+| `stage` | `{"stage", "status", "label"?, "ms"?, "iteration"?, "reason"?}` | Thanh bước: Viết lại → Truy xuất → Rerank → Đồ thị → Sinh |
+| `retrieval` | `{"stage", "method", "hits": [...], "total"?, "iteration"?}` | Danh sách đoạn tìm được, có cột điểm |
+| `graph` | `{"nodes": [...], "edges": [...], "mode"?, "paths"?, "communities"?, "highlight"?}` | Đồ thị con đã dùng |
+| `usage` | `{"role", "model_id", "prompt_tokens", "completion_tokens", "latency_ms"?, "cached_tokens"?, "reasoning_tokens"?}` | Bộ đếm token theo mô hình |
+| `thinking` | `{"text"}` | Đoạn suy luận (không lên màn khán giả) |
+
+**`stage`**
+- `stage`: `rewrite`, `retrieve`, `rerank`, `graph`, `generate`, `plan`, `route`, `filter`, `grade`, `context`, `guard`, `tool`, `other`.
+- `status`: `start` hoặc `end`. `ms`: thời gian của bước, gửi kèm `end`. `label` ≤ 80 ký tự (chữ hiện lên màn, ví dụ "Tìm trong 1.240 điều").
+  `reason` ≤ 80 ký tự (ví dụ "Độ tin cậy thấp, tìm thêm").
+
+**`retrieval`**
+- `method`: `dense`, `sparse`, `bm25`, `hybrid`, `graph`, `rerank`, `keyword`, `fusion`, `mmr`, `vision`, `tree`, `other`.
+- `hits` ≤ 20 phần tử: `{"doc_id", "article"?, "clause"?, "title"?, "score", "rank", "snippet"? (≤ 300 ký tự)}`, thêm tuỳ chọn:
+  - `query_index`: truy vấn nào trong `queries` tìm ra đoạn này;
+  - `source`: `corpus` hoặc `bgk_file`, kèm `file_id` khi là tệp BGK;
+  - `page`, `modality` (`text`, `image`, `table`), `bbox` (`[x0, y0, x1, y1]`, tỉ lệ 0..1 của trang);
+  - `effective_from`, `effective_to`, `status` (`in_force`, `expired`, `amended`, `unknown`).
+- `total`: tổng số ứng viên trước khi cắt. Mỗi sự kiện là một vòng truy xuất mới.
+
+**`graph`**: ≤ 50 `nodes` `{"id", "label" (≤ 60), "type"?}`, ≤ 100 `edges` `{"source", "target", "label"?}`. Tuỳ chọn: `mode`
+(`local`, `global`, `drift`, `path`), `paths` (≤ 10 dãy id nút), `communities` (≤ 20, `{"id", "title", "level", "size"}`), `highlight`
+(id các nút cần tô). Màn khán giả chỉ vẽ 20 nút có nhiều cạnh nhất.
+
+**`usage`**: một sự kiện cho mỗi lần gọi mô hình. `role`: `generator`, `rewrite`, `rerank`, `extract`, `embed`, `other`.
+
+### Sự kiện nâng cao
+
+Theo các kỹ thuật RAG phổ biến (RAG Fusion, HyDE, Self-RAG, Corrective RAG, Agentic RAG, GraphRAG, PageIndex…). Mỗi kỹ thuật dùng sự
+kiện sẵn có nếu đủ; các sự kiện dưới đây chỉ dùng khi màn hình cần vẽ kiểu khác hẳn.
+
+| `event` | `data` | Giới hạn |
+|---|---|---|
+| `queries` | `{"iteration"?, "queries": [{"text", "kind"}]}`; `kind`: `original`, `rewrite`, `expand`, `hyde`, `decompose`, `step_back`, `sub_question`, `translate`, `other` | ≤ 10 truy vấn, `text` ≤ 300 ký tự |
+| `route` | `{"decision", "label"?, "reason"?, "confidence"?}`; `decision`: `retrieve`, `skip_retrieval`, `graph`, `tree`, `tool`, `clarify`, `abstain`, `other` | `label` ≤ 80, `reason` ≤ 120, `confidence` 0..1 |
+| `plan` | `{"steps": [{"id", "text", "status"}]}`; `status`: `pending`, `running`, `done`, `skipped` | ≤ 12 bước, `text` ≤ 120; mỗi lần đổi gửi lại cả danh sách (màn hình giữ bản mới nhất) |
+| `action` | `{"iteration", "tool", "status", "input"?, "output"?, "ms"?}`; `status`: `start`, `end`, `error` | `tool` ≤ 40, `input`, `output` ≤ 200 |
+| `filter` | `{"filters": [{"field", "op", "value"}], "before"?, "after"?, "label"?}`; `op`: `eq`, `in`, `lte`, `gte`, `range`; ngày dạng `YYYY-MM-DD` | ≤ 10 điều kiện |
+| `grade` | `{"target", "method"?, "items": [{"doc_id", "article"?, "verdict", "score"?}], "action"?}`; `target`: `passage`, `answer`; `verdict`: `relevant`, `partial`, `irrelevant`, `supported`, `unsupported`; `action`: `use`, `refine`, `retrieve_again`, `fallback` | ≤ 20 mục |
+| `context` | `{"mode"?, "tokens", "budget"?, "items": [{"doc_id", "article"?, "tokens"?, "expanded"?}], "cache"?, "compressed"?}`; `mode`: `rag`, `cag`, `long_context`; `cache`: `hit`, `miss`, `none`; `compressed`: `{"method", "ratio"}` | ≤ 30 mục |
+| `guard` | `{"check", "result", "detail"?}`; `check`: `prompt_injection`, `out_of_scope`, `toxicity`, `pii`, `other`; `result`: `pass`, `flag`, `block` | `detail` ≤ 120 |
+| `tree` | `{"doc_id"?, "path": [{"level", "label", "id"?}], "action"}`; `action`: `expand`, `select`, `backtrack` | ≤ 8 cấp, `label` ≤ 60 |
+
+Không có sự kiện tự kiểm căn cứ của đội: căn cứ do hệ thống thi kiểm.
+
+| Kỹ thuật | Đội gửi |
+|---|---|
+| RAG Fusion, HyDE, viết lại / mở rộng / tách câu hỏi, step-back | `queries`, rồi `retrieval` với `method: "fusion"` và `hits[].query_index` |
+| Adaptive Retrieval, routing, Self-RAG (có truy xuất hay không), FLARE | `route`; `stage` có `reason` |
+| Lập kế hoạch trước khi truy xuất (PlanRAG) | `plan` |
+| Agentic RAG, ReAct, công cụ (tính mức phạt, tính ngày) | `action`, nhiều vòng `iteration` |
+| Lọc theo hiệu lực, loại văn bản, cơ quan ban hành | `filter`; `hits[]` có `effective_from`, `effective_to`, `status` |
+| Corrective RAG, Self-RAG (đoạn có liên quan, có đỡ được câu trả lời) | `grade` |
+| CAG, nén ngữ cảnh, small-to-big, prompt caching | `context`; `usage.cached_tokens` |
+| Guardrails, chống prompt injection | `guard` |
+| PageIndex, tìm theo cây mục lục | `tree` |
+| GraphRAG, GNN-RAG | `graph` có `mode`, `paths`, `communities`, `highlight` |
+| Vision-RAG, đa phương thức | `retrieval` với `method: "vision"`; `hits[]` có `page`, `modality`, `bbox` |
+
+### Ví dụ: pipeline cơ bản
+
+```text title="SSE"
+event: stage
+data: {"stage":"rewrite","status":"start","label":"Viết lại câu hỏi"}
+
+event: stage
+data: {"stage":"rewrite","status":"end","ms":420}
+
+event: stage
+data: {"stage":"retrieve","status":"start","label":"Tìm trong 1.240 điều"}
+
+event: retrieval
+data: {"stage":"retrieve","method":"hybrid","total":1240,"hits":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9","score":0.82,"rank":1,"snippet":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với người điều khiển xe…"},{"doc_id":"36/2024/QH15","article":"Điều 11","score":0.61,"rank":2}]}
+
+event: retrieval
+data: {"stage":"rerank","method":"rerank","hits":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","score":0.97,"rank":1}]}
+
+event: graph
+data: {"nodes":[{"id":"n1","label":"Vượt đèn đỏ","type":"hành vi"},{"id":"n2","label":"Điều 7 NĐ 168/2024","type":"điều"}],"edges":[{"source":"n1","target":"n2","label":"bị xử phạt theo"}]}
+
+event: usage
+data: {"role":"rewrite","model_id":"team-a/qwen3-14b-sft","prompt_tokens":312,"completion_tokens":41,"latency_ms":380}
+
+event: stage
+data: {"stage":"generate","status":"start","label":"Sinh câu trả lời"}
+
+event: token
+data: {"delta":"Phạt tiền từ 4.000.000 đồng "}
+
+event: token
+data: {"delta":"đến 6.000.000 đồng."}
+
+event: citations
+data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+
+event: done
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+
+```
+
+### Ví dụ: tác tử truy xuất nhiều vòng, lọc theo hiệu lực
+
+```text title="SSE"
+event: route
+data: {"decision":"retrieve","label":"Cần căn cứ pháp luật","confidence":0.91}
+
+event: plan
+data: {"steps":[{"id":"s1","text":"Xác định hành vi vi phạm","status":"running"},{"id":"s2","text":"Tìm mức phạt còn hiệu lực","status":"pending"},{"id":"s3","text":"Kiểm hình thức xử phạt bổ sung","status":"pending"}]}
+
+event: queries
+data: {"queries":[{"text":"Xe mô tô vượt đèn đỏ bị phạt bao nhiêu?","kind":"original"},{"text":"mức phạt không chấp hành hiệu lệnh đèn tín hiệu xe mô tô","kind":"rewrite"},{"text":"Phạt tiền từ … đồng đối với người điều khiển xe mô tô không chấp hành hiệu lệnh của đèn tín hiệu giao thông","kind":"hyde"}]}
+
+event: filter
+data: {"filters":[{"field":"effective_date","op":"lte","value":"2025-07-01"},{"field":"status","op":"eq","value":"in_force"}],"before":1240,"after":312,"label":"Còn hiệu lực ngày 01/07/2025"}
+
+event: action
+data: {"iteration":1,"tool":"semantic_search","status":"end","input":"mức phạt vượt đèn đỏ xe mô tô","output":"8 đoạn","ms":140}
+
+event: retrieval
+data: {"stage":"retrieve","method":"fusion","iteration":1,"hits":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9","score":0.031,"rank":1,"query_index":1,"status":"in_force","effective_from":"2025-01-01"},{"doc_id":"100/2019/NĐ-CP","article":"Điều 6","score":0.02,"rank":2,"query_index":2,"status":"expired","effective_to":"2024-12-31"}]}
+
+event: grade
+data: {"target":"passage","method":"llm","items":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","verdict":"relevant","score":0.94},{"doc_id":"100/2019/NĐ-CP","article":"Điều 6","verdict":"irrelevant","score":0.12}],"action":"use"}
+
+event: context
+data: {"mode":"rag","tokens":2950,"budget":8000,"items":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","tokens":610,"expanded":true}],"cache":"hit"}
+
+event: tree
+data: {"doc_id":"168/2024/NĐ-CP","path":[{"level":"văn bản","label":"NĐ 168/2024"},{"level":"chương","label":"Chương II"},{"level":"điều","label":"Điều 7"},{"level":"khoản","label":"Khoản 9"}],"action":"select"}
+
+event: guard
+data: {"check":"prompt_injection","result":"pass"}
+
+event: token
+data: {"delta":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng."}
+
+event: done
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+
+```
+
+## Vòng 3: Health và Params {#health-params}
+
+### <Badge method="GET" /> `/api/health`
+
+Báo hệ thống của đội đang chạy và khai các khả năng. Máy chủ thi gọi trước mỗi bảng (BTC kiểm tra 10 phút trước giờ), trước mỗi lần chạy
+public test, và khi đội bấm "Kiểm tra". Phải trả `200` JSON; khuyến nghị **≤ 5 giây**. Máy chủ chờ tối đa **15 giây** cho health cộng params (hạn chung); quá hạn là lỗi kết nối.
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+#### Phản hồi
+
+<ApiParameter name="status" type="string" required>
+Phải là `"ok"` khi hệ thống sẵn sàng (thiếu `status` cũng được coi là ổn). Giá trị khác (ví dụ `"loading"`) là lỗi kết nối.
+</ApiParameter>
+<ApiParameter name="model" type="string">
+Chỉ để hiển thị, ví dụ `"team-model + bge-m3"`.
+</ApiParameter>
+<ApiParameter name="index_docs" type="integer">
+Chỉ để hiển thị: số văn bản trong index.
+</ApiParameter>
+<ApiParameter name="capabilities" type="array">
+Khả năng đội có (bảng dưới). Không khai thì coi như không có.
+</ApiParameter>
+<ApiParameter name="ingest" type="object">
+`{"accept": [đuôi tệp], "max_bytes"}`. BTC không gửi tệp mà đội không nhận, và báo trước trên màn hình đội.
+</ApiParameter>
+<ApiParameter name="events" type="object">
+`{"query": [tên sự kiện], "ingest": [tên sự kiện]}`: đội khai mình gửi sự kiện nào, để màn hình không dựng khung trống.
+</ApiParameter>
+<ApiParameter name="display" type="array">
+Tối đa 2 kiểu khung đội muốn hiện trên màn khán giả, ví dụ `["graph", "grade"]`.
+</ApiParameter>
+<ApiParameter name="models" type="array">
+Mọi mô hình đang phục vụ: `{"role", "id", "revision"?, "base"?, "params_b", "weights_sha256", "served_by"}`. Phải khớp mô hình đã nộp (checkpoint và sha256 khai ở form nộp bài).
+</ApiParameter>
+<ApiParameter name="index" type="object" isEnd>
+`{"docs", "chunks"?, "corpus_sha256", "built_at"?, "graph"?}`. BTC so `corpus_sha256` trước và sau mỗi bảng.
+</ApiParameter>
+
+##### `capabilities`
+
+| Giá trị | Nghĩa | Không khai thì |
+|---|---|---|
+| `ingest` | có `POST /api/ingest` | nút "Nạp vào hệ thống" bị mờ, ghi "đội chưa hỗ trợ" |
+| `ingest_events` | `GET /api/ingest/{job_id}` trả SSE | hiện không đổi hành vi: máy chủ luôn xin SSE trước, đội trả JSON thì chuyển sang hỏi JSON |
+| `query_events` | `/api/generate` gửi sự kiện hiển thị | hiện không đổi hành vi: có sự kiện thì vẽ, không có thì màn hình chỉ có chữ và căn cứ |
+| `query_images` | nhận `images` trong `/api/generate` | máy chủ không gửi ảnh |
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Phản hồi 200: tối thiểu"
+{"status": "ok", "model": "qwen3-32b-sft + bge-m3", "index_docs": 128}
+```
+
+```json title="Phản hồi 200: đầy đủ"
+{
+  "status": "ok",
+  "model": "team-b2/qwen3vl-32b-sft-v3 + Qwen3-Embedding-4B",
+  "index_docs": 412,
+  "capabilities": ["ingest", "ingest_events", "query_events", "query_images"],
+  "ingest": {"accept": [".pdf", ".docx", ".txt", ".md", ".png", ".jpg"], "max_bytes": 67108864},
+  "events": {"query": ["stage", "queries", "retrieval", "grade", "graph", "usage"],
+             "ingest": ["status", "stage", "stats", "done", "error"]},
+  "display": ["graph", "grade"],
+  "models": [
+    {"role": "generation", "id": "team-b2/qwen3vl-32b-sft-v3", "base": "Qwen/Qwen3-VL-32B-Instruct", "params_b": 32.8, "weights_sha256": "<sha256>", "served_by": "vllm:8001"},
+    {"role": "embedding", "id": "Qwen/Qwen3-Embedding-4B", "revision": "<commit>", "params_b": 4.02, "weights_sha256": "<sha256>", "served_by": "tei:8002"},
+    {"role": "reranker", "id": "Qwen/Qwen3-Reranker-4B", "revision": "<commit>", "params_b": 4.02, "weights_sha256": "<sha256>", "served_by": "vllm:8003"}
+  ],
+  "index": {"docs": 412, "chunks": 18450, "corpus_sha256": "<sha256>", "built_at": "2026-12-01T09:30:00Z",
+            "graph": {"entities": 9120, "relations": 21400, "extractor_model": "team-b2/qwen3vl-32b-sft-v3"}}
+}
+```
+
+```json title="Phản hồi 200: chưa sẵn sàng (bị tính là lỗi)"
+{"status": "loading", "model": "team-model"}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+#### Trạng thái
+
+| Tình huống | Máy chủ thi xử lý |
+|---|---|
+| `200` và `status` = `"ok"` | Kết nối tốt (xanh) |
+| `200` và `status` khác `"ok"` | Lỗi kết nối, hiện "status &lt;giá trị&gt;" |
+| HTTP khác `2xx`, không kết nối được, quá hạn (15 s cho health cộng params) | Lỗi kết nối. Ở public test: không chạy, không trừ lượt |
+
+### <Badge method="GET" /> `/api/params`
+
+Tuỳ chọn. Khai các tham số để màn hình đội dựng form; giá trị đội lưu được gửi lại trong `params` của
+[`/api/generate`](#generate). Máy chủ gọi **ngay sau** health (chung hạn 15 s với health).
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+<ApiParameter name="params" type="array" required isEnd>
+Tối đa 50 tham số: `{"name", "type", "default"?, "min"?, "max"?, "options"?, "description"?}`. `type`: `integer`, `number`, `boolean`,
+`string`, `enum` (kèm `options`). Chuỗi ≤ 4 000 byte. Tên `max_tokens` và `max_model_len` do BTC thêm vào `params` khi gọi `/api/generate`, nên đừng khai trùng.
+</ApiParameter>
+
+Máy chủ kiểm giá trị theo khoảng và lựa chọn trước khi lưu. Không có endpoint này, endpoint lỗi, hoặc quá 50 tham số: đội vẫn lưu
+được `params` tự do (≤ 16 KB). Đội sửa tham số được trong thời gian public test; hết public test thì khoá.
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Phản hồi 200"
+{"params": [
+  {"name": "top_k", "type": "integer", "default": 5, "min": 1, "max": 20, "description": "Số đoạn truy xuất"},
+  {"name": "mode", "type": "enum", "options": ["hybrid", "dense", "bm25"], "default": "hybrid"},
+  {"name": "temperature", "type": "number", "min": 0, "max": 1},
+  {"name": "rerank", "type": "boolean", "default": true},
+  {"name": "system_prompt", "type": "string"}
+]}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+## Vòng 3: Ingest {#ingest}
+
+VM của đội không có kết nối ra Internet, nên tài liệu chỉ vào VM bằng một đường: **máy chủ BTC gọi vào** `POST /api/ingest` của đội.
+Đội tự quyết lúc nạp (bấm "Nạp vào hệ thống"); hợp đồng chỉ quy định phần nhận tệp và báo
+tiến độ. Cơ chế **bất đồng bộ**: đội trả `202` ngay khi nhận xong tệp, index chạy nền; máy chủ theo dõi bằng
+`GET /api/ingest/{job_id}`.
+
+Bắt buộc nếu đội khai `"ingest"` trong `capabilities` ở [`/api/health`](#health-params).
+
+| Máy chủ gửi | `meta.source` | Khi nào |
+|---|---|---|
+| Tệp mẫu | (không có) | một lần mỗi đội mỗi bảng ở public test, để kiểm đường nạp; và khi đội bấm "Kiểm tra nạp" (tối đa 10 lần mỗi bảng) |
+| Tài liệu của bảng | `document` | từ lúc public test bắt đầu: đội bấm nạp từng tài liệu / tất cả, hoặc BTC tự đẩy khi health ok; tài liệu ≤ 64 MB |
+| Tệp BGK | `bgk_file` | đầu đoạn 2 phần BGK hỏi: đội bấm "Nạp vào hệ thống", hoặc BTC tự đẩy; ≤ 5 tệp mỗi lần, mỗi tệp ≤ 5 MB; |
+
+**Thời gian.** Mỗi lần gọi `POST` tối đa 60 giây. Hạn nạp xong thời gian public test.
+### <Badge method="POST" /> `/api/ingest`
+<ApiReferenceLayout>
+<LeftColumn>
+
+#### Request
+
+`multipart/form-data`, hai phần:
+
+<ApiParameter name="file" type="binary" required>
+Nội dung tệp, có `filename` và `Content-Type` của phần.
+</ApiParameter>
+<ApiParameter name="meta" type="JSON" required isEnd>
+Đối tượng `meta` (dưới), `Content-Type: application/json`.
+</ApiParameter>
+
+##### Đối tượng `meta`
+
+<ApiParameter name="file_id" type="string" required>
+Id tệp phía BTC. Dùng lại trong `file_ids` của `/api/generate` và trong `doc_id` của căn cứ.
+</ApiParameter>
+<ApiParameter name="name, mime, size" type="string, string, integer" required>
+Tên tệp, kiểu MIME, cỡ (byte).
+</ApiParameter>
+<ApiParameter name="sha256" type="string" required>
+sha256 của nội dung tệp. Gửi lại cùng sha256 thì đội trả job cũ.
+</ApiParameter>
+<ApiParameter name="group" type="string" required>
+Bảng (A–D).
+</ApiParameter>
+<ApiParameter name="sent_at" type="string" required>
+Lúc BTC gửi, RFC 3339 (UTC).
+</ApiParameter>
+<ApiParameter name="request_id, attempt" type="string, integer" required>
+Chống trùng khi BTC gửi lại: cùng `request_id`, `attempt` tăng.
+</ApiParameter>
+<ApiParameter name="source" type="string" isEnd>
+`bgk_file` hoặc `document`; không có ở tệp mẫu.
+</ApiParameter>
+
+#### Response
+
+<ApiParameter name="job_id" type="string" required>
+Id việc nạp.
+</ApiParameter>
+<ApiParameter name="status" type="string" isEnd>
+Trạng thái lúc trả lời: `queued`, `running`, `done`, `error`.
+</ApiParameter>
+
+</LeftColumn>
+<RightColumn>
+
+```http title="Request"
+POST /api/ingest HTTP/1.1
+Content-Type: multipart/form-data; boundary=----aitc
+Authorization: Bearer <key>
+
+------aitc
+Content-Disposition: form-data; name="file"; filename="ho-so-dang-ky-ho-kinh-doanh.pdf"
+Content-Type: application/pdf
+
+<nội dung tệp>
+------aitc
+Content-Disposition: form-data; name="meta"
+Content-Type: application/json
+
+{"file_id": "jf-3a1b9c0d2e4f", "name": "ho-so-dang-ky-ho-kinh-doanh.pdf", ...}
+------aitc--
+```
+
+```json title="meta"
+{
+  "file_id": "jf-3a1b9c0d2e4f",
+  "name": "ho-so-dang-ky-ho-kinh-doanh.pdf",
+  "mime": "application/pdf",
+  "size": 812345,
+  "sha256": "9f2c5e0a4b7d1c3e8f6a2b4d0c9e7f1a3b5d7c9e1f3a5b7d9c1e3f5a7b9d1c3e",
+  "group": "B",
+  "sent_at": "2026-12-05T09:41:07Z",
+  "request_id": "ing-jf-3a1b9c0d2e4f-team-b2",
+  "attempt": 1,
+  "source": "bgk_file"
+}
+```
+
+```json title="202 Accepted: job mới"
+{"job_id": "job-7c1e", "status": "queued"}
+```
+
+```json title="200 OK: đã nhận tệp cùng sha256, trả job cũ"
+{"job_id": "job-7c1e", "status": "running"}
+```
+
+```json title="413 / 415 / 422"
+{"error": "tệp 7340032 byte vượt max_bytes 5242880"}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+#### Trạng thái
+
+| Đội trả | Máy chủ thi xử lý |
+|---|---|
+| `202` có `job_id` | Job mới; chuyển sang theo dõi tiến độ |
+| `200` có `job_id` | Tệp đã nhận trước đó; theo dõi job cũ |
+| `2xx` thiếu `job_id` | Lỗi, không gửi lại |
+| `413` (quá cỡ), `415` (sai loại), `422` (hỏng) và mọi `4xx` khác | Lỗi, **không** gửi lại; hiện `error` trên màn hình đội |
+| `5xx`, không kết nối được, quá 60 s | Gửi lại, **mặc định tổng 3 lần** (BTC đổi được 1–5), cùng `request_id`, `attempt` tăng; `429` không gửi lại |
+
+### <Badge method="GET" /> `/api/ingest/{job_id}`
+
+Khuyến nghị. Báo tiến độ nạp. Trả SSE khi request có `Accept: text/event-stream` (khuyến nghị, khai `ingest_events`), hoặc JSON khi
+`Accept: application/json`.
+
+**Vòng đời job:** `queued` → `running` → `done` hoặc `error`. `done` và `error` là trạng thái cuối.
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+#### SSE
+
+| `event` | `data` | Màn hình vẽ |
+|---|---|---|
+| `status` | `{"status": "queued" \| "running" \| "done" \| "error"}` | Nhãn trạng thái |
+| `stage` | `{"stage", "status": "start" \| "progress" \| "end", "done"?, "total"?, "unit"?, "label"?, "method"?}` | Thanh tiến độ theo bước |
+| `stats` | `{"pages"?, "chunks"?, "vectors"?, "entities"?, "relations"?, "summaries"?, "questions"?, "communities"?, "tree_nodes"?, "images"?}` | Bộ đếm; số luỹ kế, bản sau thay bản trước |
+| `log` | `{"level": "info" \| "warn", "text"}` | Dòng chữ nhỏ, ≤ 200 ký tự, ≤ 1 dòng mỗi giây |
+| `done` | `{"status": "done", "stats"?, "ms"?}` | Xong; đóng stream |
+| `error` | `{"error", "stage"?}` | Lỗi; đóng stream |
+
+- Giá trị `stage`: `parse`, `ocr`, `layout`, `chunk`, `contextualize`, `summarize`, `questions`, `embed`, `extract`, `graph`, `tree`,
+  `index`, `other`. `unit` là đơn vị (trang, đoạn, thực thể…). `method` là cách làm của bước, ví dụ chunk `semantic`, `recursive`,
+  `fixed`, hay tên mô hình OCR / embed.
+- Mỗi sự kiện có `id:`. Bị ngắt thì máy chủ nối lại **một lần** với header `Last-Event-ID`; đội không hỗ trợ thì phát lại từ đầu, máy
+  chủ bỏ các `id` đã nhận. Nối lại vẫn hỏng thì máy chủ chuyển sang hỏi JSON mỗi 5 giây.
+- Nạp có thể kéo dài nhiều phút: gửi `: ping` mỗi ≤ 15 giây.
+
+#### JSON
+
+<ApiParameter name="job_id, status" type="string" required>
+Như trên.
+</ApiParameter>
+<ApiParameter name="stage" type="string">
+Bước hiện tại.
+</ApiParameter>
+<ApiParameter name="progress" type="number">
+0..1.
+</ApiParameter>
+<ApiParameter name="stats" type="object">
+Như sự kiện `stats`.
+</ApiParameter>
+<ApiParameter name="error" type="string" isEnd>
+Khi `status` = `error`.
+</ApiParameter>
+
+</LeftColumn>
+<RightColumn>
+
+```text title="SSE: nạp xong"
+id: 1
+event: status
+data: {"status":"running"}
+
+id: 2
+event: stage
+data: {"stage":"ocr","status":"progress","done":7,"total":20,"unit":"trang","label":"OCR bằng VLM"}
+
+: ping
+
+id: 3
+event: stats
+data: {"pages":20,"chunks":64,"vectors":64}
+
+id: 4
+event: stage
+data: {"stage":"extract","status":"progress","done":40,"total":64,"unit":"đoạn","label":"Trích thực thể"}
+
+id: 5
+event: log
+data: {"level":"info","text":"Đồ thị: 212 thực thể, 305 quan hệ"}
+
+id: 6
+event: done
+data: {"status":"done","stats":{"pages":20,"chunks":64,"vectors":64,"entities":212,"relations":305},"ms":95210}
+
+```
+
+```text title="SSE: nạp lỗi"
+id: 1
+event: status
+data: {"status":"running"}
+
+id: 2
+event: error
+data: {"error":"không đọc được trang 3: PDF bị mã hoá","stage":"parse"}
+
+```
+
+```json title="JSON: đang chạy"
+{"job_id": "job-7c1e", "status": "running", "stage": "extract", "progress": 0.62,
+ "stats": {"pages": 20, "chunks": 64, "vectors": 64, "entities": 212, "relations": 305}}
+```
+
+```json title="JSON: lỗi"
+{"job_id": "job-7c1e", "status": "error", "error": "không đọc được trang 3: PDF bị mã hoá"}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+#### Trạng thái
+
+| Đội trả | Máy chủ thi xử lý |
+|---|---|
+| `200` SSE | Hiện từng bước tới `done` / `error` |
+| `200` JSON | Hiện trạng thái; hỏi lại mỗi 5 s tới `done` / `error` |
+| `404` hoặc `405` | Coi như đội không làm endpoint này; màn hình chỉ ghi "đã gửi lúc …" |
