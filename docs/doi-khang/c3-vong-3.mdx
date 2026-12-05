@@ -65,7 +65,7 @@ mỗi ảnh ≤ 1 MB trước mã hoá; khi có ảnh, cả request ≤ 4 MB (ph
 Câu trả lời đầy đủ.
 </ApiParameter>
 <ApiParameter name="citations" type="array" required>
-Căn cứ. Mỗi phần tử là object (bảng "Đối tượng citation") hoặc chuỗi `"Điều 7 Nghị định 168/2024/NĐ-CP"`.
+Căn cứ. **Phải có trường này**; không có căn cứ thì trả `[]`. Mỗi phần tử là object (bảng "Đối tượng citation") hoặc chuỗi `"Điều 7 Nghị định 168/2024/NĐ-CP"`.
 </ApiParameter>
 <ApiParameter name="conclusion" type="string">
 ≤ 300 ký tự, in to trên màn khán giả. Không có thì màn hình lấy đoạn đầu `answer`.
