@@ -30,7 +30,16 @@ Timeout **120 giây** mỗi lần gọi (mặc định, BTC đổi được), t�
 
 <ApiParameter name="query" type="string" required>
 Câu hỏi. ≤ 4 000 byte khi BGK hỏi, ≤ 8 000 byte ở public test. Câu trắc nghiệm ở public test có các phương án `A. …` và câu nhắc
-"Trả lời bằng đúng một chữ cái của phương án đúng (…) và nêu căn cứ."
+"Trả lời bằng đúng một chữ cái của phương án đúng (…) và nêu căn cứ.". Câu Đúng/Sai, Có/Không, áp dụng văn bản, chọn phiên bản không có phương án; hệ thống thêm một câu nhắc cuối câu hỏi, và chấm theo **nhãn đầu tiên** của câu trả lời (chấp nhận cả dạng không dấu `Dung`, `Khong`):
+
+| Dạng | Câu nhắc thêm vào cuối câu hỏi | Nhãn đọc ra |
+|---|---|---|
+| Đúng/Sai | `Bắt đầu câu trả lời bằng đúng một từ: Đúng hoặc Sai, rồi nêu căn cứ.` | Đúng, Sai (`Không đúng` là Sai) |
+| Có/Không | `Bắt đầu câu trả lời bằng đúng một từ: Có hoặc Không, rồi nêu căn cứ.` | Có, Không |
+| Áp dụng văn bản | `Bắt đầu câu trả lời bằng Có hoặc Không (Có nghĩa là các quy định mâu thuẫn nhau), rồi nêu văn bản được áp dụng và căn cứ.` | Có, Không |
+| Chọn phiên bản | `Bắt đầu câu trả lời bằng: phiên bản 1 hoặc phiên bản 2, rồi nêu căn cứ hiệu lực.` | phiên bản 1, phiên bản 2 (cũng nhận `phien_ban_1`) |
+
+Nếu câu trả lời có dòng `Đáp án: X` thì nhãn đọc sau dòng cuối cùng đó; phần `<think>…</think>` bị bỏ qua. Không có nhãn thì câu đó không đạt phần kết luận.
 </ApiParameter>
 <ApiParameter name="session_id" type="string">
 Phiên hội thoại (luôn có). BGK bấm "Phiên mới" thì id mới và `history` rỗng.
