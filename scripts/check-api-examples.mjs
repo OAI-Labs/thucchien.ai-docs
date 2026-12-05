@@ -29,7 +29,7 @@ function check(where, v, s) {
 
 const CITATION = {
   strict: true,
-  optional: { doc_id: 'string', title: 'string', article: 'string', page: 'integer', quote: 'string' },
+  optional: { doc_id: 'string', title: 'string', article: 'string', clause: 'string', page: 'integer', quote: 'string' },
 };
 function checkCitations(where, list) {
   list.forEach((c, i) => {
