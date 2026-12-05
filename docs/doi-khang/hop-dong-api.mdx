@@ -6,18 +6,6 @@ description: Hợp đồng API giữa máy chủ thi của BTC và hệ thống 
 
 # Hợp đồng API: thi đấu đối kháng truyền hình
 
-:::info[Phiên bản]
-**Phiên bản hợp đồng: 2026-12-05.** Tài liệu kỹ thuật (PDF) BTC gửi các đội ghi cùng số phiên bản này. Thể lệ và cách chấm điểm theo
-PDF; chi tiết trường dữ liệu, sự kiện và mã trạng thái theo trang này. Khi hợp đồng thay đổi, BTC tăng số phiên bản và thông báo cho
-các đội (xem [Lịch sử thay đổi](#lich-su-thay-doi)).
-:::
-
-:::note[Tên vòng và tên trang]
-Trong sổ tay và trên màn hình thi đấu: **Vòng 1** (câu hỏi theo gói), **Vòng 2** (video tình huống), **Vòng 3** (kho dữ liệu của BTC). Các
-trang này giữ tên cũ trong tiêu đề: trang "C1" là hợp đồng Vòng 1 (và là endpoint dùng chung của Vòng 2), trang "C2" là hợp đồng Vòng 3.
-Vòng 2 có trang riêng: [Vòng 2: Video](./c2-video).
-:::
-
 "Hợp đồng API" là đặc tả các endpoint mà **hệ thống của đội phải mở** và hành vi mà đội phải tuân theo. Trong phần thi đấu, **máy chủ
 thi của BTC là bên gọi**; hệ thống của đội là bên trả lời.
 
@@ -27,8 +15,8 @@ thi của BTC là bên gọi**; hệ thống của đội là bên trả lời.
 flowchart LR
   BTC["Máy chủ thi (BTC)"] -- "HTTPS :443" --> Caddy["Cổng vào HTTPS<br/>(BTC vận hành trên VM)"]
   Caddy -- "HTTP 127.0.0.1:26000" --> Team["Dịch vụ của đội<br/>(Docker rootless)"]
-  Team -- "/v1/…" --> LLM["vLLM: mô hình sinh<br/>(C1 và C2 dùng chung)"]
-  Team -- "/api/…" --> RAG["Hệ thống RAG (C2)"]
+  Team -- "/v1/…" --> LLM["vLLM: mô hình sinh<br/>"]
+  Team -- "/api/…" --> RAG["Hệ thống vòng 3"]
 ```
 
 - Mỗi đội có một VM riêng (2 GPU H200). Máy chủ thi gọi `https://<tên miền của đội>/…` qua cổng **443**. Cổng vào HTTPS do BTC
@@ -42,40 +30,23 @@ Ví dụ nginx của đội (chạy trong Docker rootless):
 ```nginx title="nginx.conf (đội)"
 server {
   listen 26000;
-  client_max_body_size 80m;      # tài liệu của bảng tới 64 MB
-  proxy_buffering off;           # SSE đi ngay
+  client_max_body_size 100m;     
+  proxy_buffering off;           # SSE 
   proxy_read_timeout 180s;
-  location /v1/  { proxy_pass http://127.0.0.1:8000; }   # vLLM (C1)
-  location /api/ { proxy_pass http://127.0.0.1:9000; }   # dịch vụ RAG (C2)
+  location /v1/  { proxy_pass http://127.0.0.1:8000; }   # mô hình cốt lõi
+  location /api/ { proxy_pass http://127.0.0.1:9000; }   # hệ thống RAG
 }
 ```
-
-## Danh sách endpoint
-
-| Endpoint | Thử thách | Mức | Máy chủ thi gọi khi | Timeout | Trang |
-|---|---|---|---|---|---|
-| `POST /v1/chat/completions` | Vòng 1, 2 | bắt buộc | kiểm tra kết nối, chat thử lúc cấu hình, từng câu hỏi (Vòng 2: kèm video và lịch sử) | theo cấu hình đội, 1–60 s | [Vòng 1: Chat Completions](./c1-chat-completions), [Vòng 2: Video](./c2-video) |
-| `GET /v1/models` | Vòng 1, 2 | tuỳ chọn (vLLM có sẵn) | kiểm tra kết nối, lấy trần cho ô `max_tokens` trên form | 5 s | [C1: Chat Completions](./c1-chat-completions#get-v1models) |
-| `POST /api/generate` | Vòng 3 | bắt buộc | public test (`stream: false`), BGK hỏi (`stream: true`) | 120 s mỗi lần (mặc định, BTC đổi được), tính cả stream | [C2: Generate](./c3-vong-3#generate) |
-| `GET /api/health` | Vòng 3 | bắt buộc | trước bảng, trước mỗi lần chạy public test, khi đội bấm Kiểm tra | khuyến nghị ≤ 5 s; máy chủ chờ tối đa 15 s cho health cộng params | [C2: Health và Params](./c3-vong-3#health-params) |
-| `GET /api/params` | Vòng 3 | tuỳ chọn | ngay sau health, chung hạn với health | như health | [C2: Health và Params](./c3-vong-3#health-params) |
-| `POST /api/ingest` | Vòng 3 | bắt buộc nếu khai `ingest` | nạp tệp BGK, tài liệu của bảng, tệp mẫu public test | 60 s mỗi lần | [C2: Ingest](./c3-vong-3#ingest) |
-| `GET /api/ingest/{job_id}` | Vòng 3 | khuyến nghị | theo dõi tiến độ nạp | SSE tới khi xong; JSON 5 s mỗi lần | [C2: Ingest](./c3-vong-3#ingest) |
-
-`/api/generate` thay cho tên cũ `/api/query`.
 
 ## Quy ước chung
 
 **Các từ "phải", "không được"** là yêu cầu bắt buộc; **"khuyến nghị"** là không bắt buộc; **"tuỳ chọn"** là đội tự quyết.
 
-**Xác thực.** Tuỳ chọn. Nếu đội đặt API key trên màn hình thi đấu, máy chủ thi gửi `Authorization: Bearer <key>`. Endpoint nạp tệp
-có thể dùng key riêng. Màn hình chỉ hiện 4 ký tự cuối của key.
+**Xác thực.** Bắt buộc. Đội đặt API key trên màn hình thi đấu, máy chủ thi gửi `Authorization: Bearer <key>`. Endpoint nạp tệp
+có thể dùng key riêng.
 
 **Mã hoá và kiểu nội dung.** Mọi body là UTF-8. Request JSON có `Content-Type: application/json`; `POST /api/ingest` dùng
 `multipart/form-data`.
-
-**Body lỗi.** Khuyến nghị dạng `{"error": "mô tả ngắn"}` (C2) hoặc dạng OpenAI `{"error": {"message": "…", "type": "…"}}` (C1). Máy
-chủ thi hiện 200 byte đầu của body lỗi trên màn hình (với dạng OpenAI thì hiện `error.message`).
 
 **Redirect.** Máy chủ thi không theo redirect (`3xx` là lỗi).
 
@@ -90,20 +61,6 @@ data: {"delta": "Phạt tiền từ "}
 
 ```
 
-**Thử lại.** Chỉ Vòng 3 có thử lại, và chỉ khi BGK hỏi hoặc khi nạp tệp; chi tiết ở từng trang. Mọi lần thử lại của cùng một việc
-dùng cùng `request_id`; đội phải chống trùng theo `request_id` và huỷ việc đang chạy khi kết nối bị ngắt.
-
-**Thêm, không phá.** Mọi trường và sự kiện mới đều là tuỳ chọn. Máy chủ thi bỏ qua trường lạ, sự kiện lạ và JSON hỏng trong luồng sự
-kiện hiển thị. Đội đang trả JSON, hoặc chỉ stream `token` / `citations` / `done`, vẫn hợp lệ.
-
 ## Tự kiểm và hệ thống mẫu
 
 Xem [Tự kiểm trước buổi tổng duyệt](./tu-kiem).
-
-## Lịch sử thay đổi {#lich-su-thay-doi}
-
-| Phiên bản | Thay đổi |
-|---|---|
-| 2026-12-05 | Đồng bộ với hệ thống thi (task #1000): thêm trang Vòng 2 (video, nhiều lượt); `max_tokens` là đầu ra tối đa, không phải `max_model_len`, và ô trống không còn bị đặt bằng `max_model_len`; `stop` không đặt được trên màn thi đấu; thử lại mặc định 3 lần (1–5); health chờ tối đa 15 s; bỏ `POST /api/search`, `as_of`, `answer_format`, `abstain`, `confidence`, `trace` khỏi hợp đồng (hệ thống thi không dùng); `clause` hiện cạnh Điều; `usage` là bắt buộc (thiếu thì câu đó 0 điểm); thêm chi tiết sự kiện hiển thị và sự kiện nạp tệp. |
-| 2026-12-02 | C1: mô tả `GET /v1/models` (tuỳ chọn; trần `max_tokens` trên form theo mô hình), đội tự đặt `max_tokens`. |
-| 2026-12-01 | Bản đầu tiên trên trang này. `/api/query` đổi tên thành `/api/generate`; thêm `POST /api/search` (tuỳ chọn); máy chủ thi gọi qua HTTPS 443, dịch vụ của đội ở cổng 26000; C1 và C2 dùng chung một mô hình sinh. |
