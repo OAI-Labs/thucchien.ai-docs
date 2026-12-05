@@ -79,8 +79,8 @@ Khuyến nghị là số hiệu văn bản trong kho chuẩn hoá BTC phát (ví
 <ApiParameter name="title" type="string">
 Tên văn bản hoặc tên tệp.
 </ApiParameter>
-<ApiParameter name="article, clause" type="string">
-Điều, Khoản, ví dụ `"Điều 7"`, `"Khoản 9"`. `clause` hiện cạnh Điều trên màn hình; việc so khớp với đáp án chuẩn vẫn theo **Điều**.
+<ApiParameter name="article" type="string">
+Điều, ví dụ `"Điều 7"`. Việc so khớp với đáp án chuẩn theo **Điều**.
 </ApiParameter>
 <ApiParameter name="quote" type="string">
 Khuyến nghị là trích đoạn **nguyên văn**.
@@ -157,7 +157,6 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
       "doc_id": "168/2025/NĐ-CP",
       "title": "Nghị định 168/2025/NĐ-CP",
       "article": "Điều 90",
-      "clause": "Khoản 2",
       "quote": "Trường hợp các thành viên hộ gia đình đăng ký hộ kinh doanh thì kèm theo bản sao biên bản họp thành viên hộ gia đình…"
     },
     {
@@ -175,7 +174,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
   "answer": "Dòng 2 của bảng (xe mô tô, không đội mũ bảo hiểm) vi phạm Điều 7; dòng 1 không có căn cứ trong kho nên đội không kết luận.",
   "conclusion": "Dòng 2 vi phạm Điều 7",
   "citations": [
-    {"doc_id": "168/2024/NĐ-CP", "article": "Điều 7", "clause": "Khoản 9", "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"},
+    {"doc_id": "168/2024/NĐ-CP", "article": "Điều 7", "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"},
     {"doc_id": "bgk:jf-3a1b9c0d2e4f", "page": 1, "quote": "Xe mô tô | không đội mũ bảo hiểm"}
   ]
 }
@@ -203,10 +202,10 @@ event: token
 data: {"delta":"đến 6.000.000 đồng."}
 
 event: citations
-data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7"}]}
 
 event: done
-data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7"}]}
 
 ```
 
@@ -298,7 +297,7 @@ vòng phân biệt bằng `iteration` (bắt đầu từ 1); màn hình hiện v
 - `hits` ≤ 20 phần tử: `{"doc_id", "article"?, "clause"?, "title"?, "score", "rank", "snippet"? (≤ 300 ký tự)}`, thêm tuỳ chọn:
   - `query_index`: truy vấn nào trong `queries` tìm ra đoạn này;
   - `source`: `corpus` hoặc `bgk_file`, kèm `file_id` khi là tệp BGK;
-  - `page`, `modality` (`text`, `image`, `table`), `bbox` (`[x0, y0, x1, y1]`, tỉ lệ 0..1 của trang);
+  - `page` (số trang);
   - `effective_from`, `effective_to`, `status` (`in_force`, `expired`, `amended`, `unknown`).
 - `total`: tổng số ứng viên trước khi cắt. Mỗi sự kiện là một vòng truy xuất mới.
 
@@ -339,7 +338,7 @@ Không có sự kiện tự kiểm căn cứ của đội: căn cứ do hệ th�
 | Guardrails, chống prompt injection | `guard` |
 | PageIndex, tìm theo cây mục lục | `tree` |
 | GraphRAG, GNN-RAG | `graph` có `mode`, `paths`, `communities`, `highlight` |
-| Vision-RAG, đa phương thức | `retrieval` với `method: "vision"`; `hits[]` có `page`, `modality`, `bbox` |
+| Vision-RAG, đa phương thức | `retrieval` với `method: "vision"`; `hits[]` có `page` |
 
 ### Ví dụ: pipeline cơ bản
 
@@ -375,10 +374,10 @@ event: token
 data: {"delta":"đến 6.000.000 đồng."}
 
 event: citations
-data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7"}]}
 
 event: done
-data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7"}]}
 
 ```
 
@@ -419,7 +418,7 @@ event: token
 data: {"delta":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng."}
 
 event: done
-data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7"}]}
 
 ```
 
