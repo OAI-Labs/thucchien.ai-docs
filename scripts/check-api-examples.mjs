@@ -29,31 +29,23 @@ function check(where, v, s) {
 
 const CITATION = {
   strict: true,
-  optional: { doc_id: 'string', title: 'string', article: 'string', clause: 'string', page: 'integer', quote: 'string', modality: 'string', bbox: 'array' },
+  optional: { doc_id: 'string', title: 'string', article: 'string', clause: 'string', page: 'integer', quote: 'string' },
 };
 function checkCitations(where, list) {
   list.forEach((c, i) => {
     if (typeof c === 'string') return;
     check(`${where} citations[${i}]`, c, CITATION);
-    if (c.modality !== undefined && !['text', 'image', 'table'].includes(c.modality)) errors.push(`${where} citations[${i}]: modality lạ`);
-    if (c.bbox && !(c.bbox.length === 4 && c.bbox.every((n) => typeof n === 'number' && n >= 0 && n <= 1))) errors.push(`${where} citations[${i}]: bbox phải là 4 số 0..1`);
   });
 }
-const USAGE = { required: { role: 'string', model_id: 'string', prompt_tokens: 'integer', completion_tokens: 'integer' }, optional: { latency_ms: 'integer' } };
 const ANSWER = {
   strict: true,
   required: { answer: 'string', citations: 'array' },
-  optional: { conclusion: 'string', abstain: 'boolean', confidence: 'number', trace: 'object' },
+  optional: { conclusion: 'string' },
 };
 function checkAnswer(where, v, { done = false } = {}) {
   check(where, v, done ? { ...ANSWER, required: { answer: 'string' }, optional: { ...ANSWER.optional, citations: 'array' } } : ANSWER);
   if (Array.isArray(v.citations)) checkCitations(where, v.citations);
   if (typeof v.conclusion === 'string' && [...v.conclusion].length > 300) errors.push(`${where}: conclusion > 300 ký tự`);
-  if (typeof v.confidence === 'number' && (v.confidence < 0 || v.confidence > 1)) errors.push(`${where}: confidence ngoài 0..1`);
-  if (v.trace) {
-    check(`${where} trace`, v.trace, { strict: true, optional: { pipeline_id: 'string', calls: 'array', passages: 'array', external_calls: 'integer' } });
-    (v.trace.calls ?? []).forEach((c, i) => check(`${where} trace.calls[${i}]`, c, USAGE));
-  }
 }
 const REQUEST = {
   strict: true,

@@ -70,17 +70,6 @@ Căn cứ. **Phải có trường này**; không có căn cứ thì trả `[]`. 
 <ApiParameter name="conclusion" type="string">
 ≤ 300 ký tự, in to trên màn khán giả. Không có thì màn hình lấy đoạn đầu `answer`.
 </ApiParameter>
-<ApiParameter name="abstain" type="boolean">
-Tuỳ chọn. `true` khi hệ thống từ chối trả lời vì kho không có căn cứ.
-</ApiParameter>
-<ApiParameter name="confidence" type="number">
-Tuỳ chọn, từ 0 đến 1.
-</ApiParameter>
-<ApiParameter name="trace" type="object">
-Tuỳ chọn, ≤ 64 KB: `{"calls": [...], "passages": [...], "external_calls": 0}`. Mỗi phần tử `calls` có dạng sự kiện `usage`
-(`role`, `model_id`, `prompt_tokens`, `completion_tokens`, `latency_ms`?); `passages` có dạng `hits` của sự kiện `retrieval`.
-Màn hình vẽ bản cuối khi không stream.
-</ApiParameter>
 
 ##### Đối tượng citation
 
@@ -96,8 +85,8 @@ Tên văn bản hoặc tên tệp.
 <ApiParameter name="quote" type="string">
 Khuyến nghị là trích đoạn **nguyên văn**.
 </ApiParameter>
-<ApiParameter name="page, modality, bbox" type="mixed">
-Khi trích ảnh hoặc bảng: `page` (số trang), `modality` (`image` hoặc `table`), `bbox` (`[x0, y0, x1, y1]`, tỉ lệ 0..1 của trang).
+<ApiParameter name="page" type="integer">
+Số trang, khi trích tệp BGK.
 </ApiParameter>
 
 #### Streaming Response (SSE)
@@ -108,7 +97,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
 |---|---|---|
 | `token` | `{"delta"}`: một đoạn chữ của câu trả lời. Sự kiện không tên có `delta` cũng được tính. TTFT tính ở `token` đầu tiên | có |
 | `citations` | `{"citations": [...]}`, gửi lúc nào cũng được | có |
-| `done` | `{"answer", "citations"?, "conclusion"?, "abstain"?, "confidence"?, "trace"?}`; `answer` ở đây là câu trả lời cuối cùng | có |
+| `done` | `{"answer", "citations"?, "conclusion"?}`; `answer` ở đây là câu trả lời cuối cùng | có |
 | `error` | `{"error"}`: lượt đó báo lỗi, không thử lại | — |
 | sự kiện hiển thị | xem [Sự kiện hiển thị](#su-kien-hien-thi) | không |
 
@@ -185,20 +174,10 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
 {
   "answer": "Dòng 2 của bảng (xe mô tô, không đội mũ bảo hiểm) vi phạm Điều 7; dòng 1 không có căn cứ trong kho nên đội không kết luận.",
   "conclusion": "Dòng 2 vi phạm Điều 7",
-  "abstain": false,
-  "confidence": 0.81,
   "citations": [
     {"doc_id": "168/2024/NĐ-CP", "article": "Điều 7", "clause": "Khoản 9", "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"},
-    {"doc_id": "bgk:jf-3a1b9c0d2e4f", "page": 1, "modality": "table", "bbox": [0.08, 0.31, 0.92, 0.42]}
-  ],
-  "trace": {
-    "calls": [
-      {"role": "other", "model_id": "team-a/qwen3-vl-8b-sft", "prompt_tokens": 1450, "completion_tokens": 210, "latency_ms": 900},
-      {"role": "rerank", "model_id": "team-a/bge-reranker-v2-m3", "prompt_tokens": 2400, "completion_tokens": 0, "latency_ms": 120},
-      {"role": "generator", "model_id": "team-a/qwen3-32b-sft", "prompt_tokens": 3100, "completion_tokens": 96, "latency_ms": 1800}
-    ],
-    "external_calls": 0
-  }
+    {"doc_id": "bgk:jf-3a1b9c0d2e4f", "page": 1, "quote": "Xe mô tô | không đội mũ bảo hiểm"}
+  ]
 }
 ```
 
