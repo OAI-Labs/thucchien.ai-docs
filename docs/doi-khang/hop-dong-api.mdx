@@ -15,7 +15,7 @@ các đội (xem [Lịch sử thay đổi](#lich-su-thay-doi)).
 :::note[Tên vòng và tên trang]
 Trong sổ tay và trên màn hình thi đấu: **Vòng 1** (câu hỏi theo gói), **Vòng 2** (video tình huống), **Vòng 3** (kho dữ liệu của BTC). Các
 trang này giữ tên cũ trong tiêu đề: trang "C1" là hợp đồng Vòng 1 (và là endpoint dùng chung của Vòng 2), trang "C2" là hợp đồng Vòng 3.
-Vòng 2 có trang riêng: [Vòng 2: Video](./c3-video).
+Vòng 2 có trang riêng: [Vòng 2: Video](./c2-video).
 :::
 
 "Hợp đồng API" là đặc tả các endpoint mà **hệ thống của đội phải mở** và hành vi mà đội phải tuân theo. Trong phần thi đấu, **máy chủ
@@ -54,13 +54,13 @@ server {
 
 | Endpoint | Thử thách | Mức | Máy chủ thi gọi khi | Timeout | Trang |
 |---|---|---|---|---|---|
-| `POST /v1/chat/completions` | Vòng 1, 2 | bắt buộc | kiểm tra kết nối, chat thử lúc cấu hình, từng câu hỏi (Vòng 2: kèm video và lịch sử) | theo cấu hình đội, 1–60 s | [Vòng 1: Chat Completions](./c1-chat-completions), [Vòng 2: Video](./c3-video) |
+| `POST /v1/chat/completions` | Vòng 1, 2 | bắt buộc | kiểm tra kết nối, chat thử lúc cấu hình, từng câu hỏi (Vòng 2: kèm video và lịch sử) | theo cấu hình đội, 1–60 s | [Vòng 1: Chat Completions](./c1-chat-completions), [Vòng 2: Video](./c2-video) |
 | `GET /v1/models` | Vòng 1, 2 | tuỳ chọn (vLLM có sẵn) | kiểm tra kết nối, lấy trần cho ô `max_tokens` trên form | 5 s | [C1: Chat Completions](./c1-chat-completions#get-v1models) |
-| `POST /api/generate` | Vòng 3 | bắt buộc | public test (`stream: false`), BGK hỏi (`stream: true`) | 120 s mỗi lần (mặc định, BTC đổi được), tính cả stream | [C2: Generate](./c2-generate) |
-| `GET /api/health` | Vòng 3 | bắt buộc | trước bảng, trước mỗi lần chạy public test, khi đội bấm Kiểm tra | khuyến nghị ≤ 5 s; máy chủ chờ tối đa 15 s cho health cộng params | [C2: Health và Params](./c2-health-params) |
-| `GET /api/params` | Vòng 3 | tuỳ chọn | ngay sau health, chung hạn với health | như health | [C2: Health và Params](./c2-health-params) |
-| `POST /api/ingest` | Vòng 3 | bắt buộc nếu khai `ingest` | nạp tệp BGK, tài liệu của bảng, tệp mẫu public test | 60 s mỗi lần | [C2: Ingest](./c2-ingest) |
-| `GET /api/ingest/{job_id}` | Vòng 3 | khuyến nghị | theo dõi tiến độ nạp | SSE tới khi xong; JSON 5 s mỗi lần | [C2: Ingest](./c2-ingest) |
+| `POST /api/generate` | Vòng 3 | bắt buộc | public test (`stream: false`), BGK hỏi (`stream: true`) | 120 s mỗi lần (mặc định, BTC đổi được), tính cả stream | [C2: Generate](./c3-vong-3#generate) |
+| `GET /api/health` | Vòng 3 | bắt buộc | trước bảng, trước mỗi lần chạy public test, khi đội bấm Kiểm tra | khuyến nghị ≤ 5 s; máy chủ chờ tối đa 15 s cho health cộng params | [C2: Health và Params](./c3-vong-3#health-params) |
+| `GET /api/params` | Vòng 3 | tuỳ chọn | ngay sau health, chung hạn với health | như health | [C2: Health và Params](./c3-vong-3#health-params) |
+| `POST /api/ingest` | Vòng 3 | bắt buộc nếu khai `ingest` | nạp tệp BGK, tài liệu của bảng, tệp mẫu public test | 60 s mỗi lần | [C2: Ingest](./c3-vong-3#ingest) |
+| `GET /api/ingest/{job_id}` | Vòng 3 | khuyến nghị | theo dõi tiến độ nạp | SSE tới khi xong; JSON 5 s mỗi lần | [C2: Ingest](./c3-vong-3#ingest) |
 
 `/api/generate` thay cho tên cũ `/api/query`.
 

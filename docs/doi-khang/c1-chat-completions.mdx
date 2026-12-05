@@ -12,7 +12,7 @@ import Badge from '@site/src/components/Badge';
 
 ## <Badge method="POST" /> `/v1/chat/completions`
 
-Endpoint chuẩn OpenAI Chat Completions, phục vụ bởi mô hình sinh của đội (mô hình đội đã nộp, dùng chung cho cả ba vòng). Vòng 2 (video) dùng cùng endpoint, xem [Vòng 2: Video](./c3-video). BTC cấu hình
+Endpoint chuẩn OpenAI Chat Completions, phục vụ bởi mô hình VLM của đội (mô hình đội đã nộp, dùng chung cho cả ba vòng). Vòng 2 (video) dùng cùng endpoint, xem [Vòng 2: Video](./c2-video). BTC cấu hình
 sẵn URL gốc `https://<tên miền của đội>/v1`; máy chủ thi gọi `…/v1/chat/completions`. Mỗi lượt thi, máy chủ gửi lần lượt từng câu của
 chủ đề tới từng đội với cấu hình đội đã lưu và đã khoá.
 
@@ -21,13 +21,13 @@ chủ đề tới từng đội với cấu hình đội đã lưu và đã kho�
 
 ### Request
 
-Máy chủ thi dựng body từ cấu hình đội lưu ở bước Cấu hình (mặc định 2 phút ở Vòng 1, BTC đổi được):
+Máy chủ thi dựng body từ cấu hình đội lưu ở bước Cấu hình:
 
 <ApiParameter name="model" type="string" required>
 Tên mô hình sinh đã nộp, đúng như vLLM trả ở `/v1/models`; ≤ 200 ký tự.
 </ApiParameter>
 <ApiParameter name="messages" type="array" required>
-`system` (system prompt của đội, nếu có, ≤ 8 000 ký tự; BTC có thể đổi mức này), rồi một `user` chứa câu hỏi kèm câu nhắc định dạng đáp án (xem dưới).
+`system`: system prompt cấu hình; `user` chứa câu hỏi kèm câu nhắc định dạng đáp án.
 Câu có tệp đính kèm thì `content` là mảng các phần (bảng "Tệp đính kèm").
 </ApiParameter>
 <ApiParameter name="stream" type="boolean" required>
@@ -40,42 +40,29 @@ Luôn `true`, kèm `stream_options: {"include_usage": true}`. Đội được tr
 (0, 1].
 </ApiParameter>
 <ApiParameter name="max_tokens" type="integer">
-**Số token đầu ra tối đa của một câu trả lời** (max output tokens), không phải cửa sổ ngữ cảnh. Đội tự đặt. Trần trên form: giới hạn
-của mô hình nếu endpoint có [`GET /v1/models`](#get-v1models) (tuỳ chọn), không thì mức BTC đặt (mặc định 4096). Để trống thì khi
-khoá cấu hình hệ thống đặt bằng trần đầu ra của BTC (hoặc giới hạn đầu ra thật mà `/v1/models` báo); nếu trần không nhỏ hơn cửa sổ
-`max_model_len` thì lấy một nửa cửa sổ. Hệ thống không lấy `max_model_len` làm `max_tokens`.
-</ApiParameter>
-<ApiParameter name="seed, stop" type="integer, array">
-Hệ thống thi chấp nhận (`stop` ≤ 4 chuỗi) nhưng **màn thi đấu không có ô cho hai tham số này**; đội không đặt được trên sân khấu.
+**Số token đầu ra tối đa của một câu trả lời** (max output tokens).
 </ApiParameter>
 <ApiParameter name="reasoning_effort" type="string">
-Effort đội chọn ở bước Cấu hình, nếu có: `minimal`, `low`, `medium` hoặc `high`. Đây là tham số mở rộng duy nhất đặt được trên màn thi đấu.
-</ApiParameter>
-<ApiParameter name="(tham số riêng)" type="any" isEnd>
-≤ 20 khoá `extra` (chỉ đặt được qua cấu hình endpoint, không qua màn thi đấu), gộp thẳng vào body. Không được dùng `model`, `messages`, `stream`, `stream_options`, `n`, `tools`, `tool_choice`. 
+Effort đội chọn ở bước Cấu hình, nếu có: `minimal`, `low`, `medium` hoặc `high`.
 </ApiParameter>
 
-**Timeout** mỗi câu do đội cấu hình, 1–60 giây. Trên sân khấu mỗi đội nhận một câu tại một thời điểm.
+**Timeout** mỗi câu do đội cấu hình, không vượt quá trần quy định. Trên sân khấu mỗi đội nhận một câu tại một thời điểm.
 
-### Câu nhắc định dạng đáp án
+### Định dạng đáp án
 
-Máy chủ thi thêm vào cuối nội dung `user`:
+Hệ thống sẽ có phần hướng dẫn định dạng trả lời trong mỗi câu hỏi của mỗi gói câu hỏi. Đội thi sẽ được kiểm tra định dạng đáp án trong phiên thi với câu hỏi mẫu. 
 
-- Trắc nghiệm: `Trả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D).` Bộ đọc chấp nhận `B`, `Đáp án: B`, `(B) …`, `B. …`,
-  `{"answer":"B"}`. Phần trong `<think>…</think>` bị bỏ qua. Khi có nhiều dòng "Đáp án: X" thì lấy dòng cuối; câu nêu nhiều phương án (ví dụ "A hoặc B") có thể không đọc được hoặc bị đọc sai. Phần đứng trước một `</think>` lẻ cũng bị bỏ (Qwen3). Hệ thống chỉ giữ 4 000 byte đầu của đáp án và đọc tối đa 1 MiB phản hồi.
-- Bóc tách trường: `Chỉ trả về một JSON object với các khoá: …. Giá trị là chuỗi.` Bộ đọc lấy object JSON trong câu trả lời (được phép
-  bọc trong khối code).
+#### Bộ đọc đáp án xử lý thế nào?
+
+> Bộ đọc đáp án sẽ kiểm tra từng câu trả lời của mô hình khớp với định dạng yêu cầu bỏ qua các phần suy luận để so sánh với đáp án đúng. 
 
 ### Tệp đính kèm
+Các định dạng ảnh, video sẽ được gửi kèm trong câu hỏi. Câu hỏi có thể có nhiều tệp đính kèm, mỗi tệp là một phần trong mảng `content` của `user` theo endpoint chuẩn OpenAI Chat Completions. Mỗi phần có thể là:
+- `{"type": "text", "text": "…"}`
+- `{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,…"}}`
+- `{"type": "video_url", "video_url": {"url": "data:video/mp4;base64,…"}}`
 
-| Loại tệp | Cách gửi trong `messages` |
-|---|---|
-| Ảnh | `{"type":"image_url","image_url":{"url":"data:<type>;base64,…"}}` |
-| Âm thanh wav, mp3 (code hỗ trợ; đề Vòng 1 hiện không dùng) | `{"type":"input_audio","input_audio":{"data":"<base64>","format":"wav"}}` |
-| Dữ liệu chữ ≤ 256 KB (csv, json, txt, md) | chép vào nội dung câu hỏi giữa `--- Tệp n: tên ---` và `--- Hết tệp n ---` |
-| PDF, tệp nhị phân | `{"type":"file","file":{"filename":"…","file_data":"data:<type>;base64,…"}}` |
 
-Cuối câu hỏi luôn có danh sách tệp đính kèm. Máy chủ mô hình không hỗ trợ một loại nội dung thì câu đó lỗi.
 
 ### Phản hồi
 
@@ -155,9 +142,7 @@ data: [DONE]
 
 ## <Badge method="GET" /> `/v1/models` {#get-v1models}
 
-**Tuỳ chọn.** Danh sách mô hình đang phục vụ, chuẩn OpenAI; vLLM và SGLang trả sẵn, đội không phải làm thêm gì. Đội tự đặt `max_tokens`
-ở bước Cấu hình. Nếu endpoint có, lúc kiểm tra kết nối (timeout 5 s) máy chủ thi đọc giới hạn của mô hình để làm trần cho ô `max_tokens`
-trên form; không có thì trần là mức BTC đặt (mặc định 4096). Thiếu endpoint này không ảnh hưởng điểm.
+**Tuỳ chọn.** Danh sách mô hình đang phục vụ, chuẩn OpenAI; vLLM và SGLang trả sẵn, đội không phải làm thêm gì.
 
 <ApiReferenceLayout>
 <LeftColumn>
@@ -177,12 +162,7 @@ Mỗi mô hình đang phục vụ một phần tử (đối tượng dưới).
 Tên mô hình, đúng giá trị đội đặt ở trường `model` khi cấu hình, và đúng tên mô hình đã nộp. Mô hình sinh dùng chung cho cả ba vòng nên chỉ có một `id`.
 </ApiParameter>
 <ApiParameter name="max_model_len" type="integer">
-Khuyến nghị. Giới hạn token của mô hình (vLLM). Máy chủ thi đọc giới hạn theo thứ tự `max_output_tokens`, `max_completion_tokens`,
-`top_provider.max_completion_tokens`, `max_tokens`, `max_model_len`, `context_length`; trường đầu tiên có giá trị được dùng.
-</ApiParameter>
-<ApiParameter name="root, parent" type="string" >
-vLLM tự điền: `root` là đường dẫn hoặc repo trọng số thật (`--model`, hoặc đường dẫn adapter LoRA); `parent` là mô hình nền của adapter
-LoRA, `null` với mô hình thường. BTC dùng khi đối chiếu với mô hình đã nộp.
+Giới hạn token của mô hình (vLLM).
 </ApiParameter>
 <ApiParameter name="object, owned_by, created, permission" type="mixed" isEnd>
 Tuỳ chọn, chuẩn OpenAI; vLLM trả sẵn.
@@ -190,20 +170,6 @@ Tuỳ chọn, chuẩn OpenAI; vLLM trả sẵn.
 
 Phản hồi mặc định của vLLM (`vllm serve … --served-model-name team-model --max-model-len 32768`) đã đúng hợp đồng: `id` là
 `--served-model-name`, `max_model_len` là độ dài ngữ cảnh đã cấu hình. Đặt `--served-model-name` đúng tên đã đăng ký.
-
-:::warning[`max_model_len` là tổng ngữ cảnh, `max_tokens` là đầu ra]
-`max_tokens` là số token đầu ra tối đa; `max_model_len` là cửa sổ gồm cả prompt và đầu ra. Form Cấu hình cho đặt `max_tokens` tới giá trị
-này, nhưng nếu độ dài prompt (câu hỏi, system prompt, ảnh) cộng `max_tokens` vượt `max_model_len` thì vLLM trả `400` và câu đó 0 điểm.
-Đặt `max_tokens` chừa chỗ cho prompt. Ví dụ `max_model_len` 32768, prompt 2 000 token thì `max_tokens` tối đa 30 768; 4 096 là an toàn.
-:::
-
-**Mô hình chạy dạng LoRA:** `/v1/models` có thêm thẻ của adapter (`parent` = mô hình nền, `max_model_len` = `null`). Đặt `model` của C1
-là tên adapter; khi đó máy chủ thi không đọc được giới hạn từ thẻ adapter và `max_tokens` theo mức BTC đặt.
-
-### Cách máy chủ thi chọn mô hình
-
-Tìm phần tử có `id` trùng `model` đội cấu hình. Không trùng mà danh sách chỉ có một mô hình thì dùng mô hình đó. Không tìm được thì
-`max_tokens` theo mức BTC đặt (mặc định 4096).
 
 </LeftColumn>
 <RightColumn>
@@ -234,41 +200,22 @@ curl -s https://<tên miền của đội>/v1/models -H "Authorization: Bearer <
 }
 ```
 
-```json title="Phản hồi 200: mô hình chạy dạng LoRA"
-{
-  "object": "list",
-  "data": [
-    {"id": "Qwen/Qwen3-32B", "object": "model", "owned_by": "vllm", "root": "Qwen/Qwen3-32B", "parent": null, "max_model_len": 32768},
-    {"id": "team-model", "object": "model", "owned_by": "vllm", "root": "/models/team-lora", "parent": "Qwen/Qwen3-32B", "max_model_len": null}
-  ]
-}
-```
 
 </RightColumn>
 </ApiReferenceLayout>
 
-### Trạng thái
-
-| Đội trả | Máy chủ thi xử lý |
-|---|---|
-| `200` có mô hình trùng `model` (hoặc chỉ một mô hình) và có trường giới hạn | Form Cấu hình giới hạn `max_tokens` theo mô hình ("theo model") |
-| `200` nhưng không có trường giới hạn, hoặc không tìm được mô hình | `max_tokens` theo mức BTC đặt ("theo BTC") |
-| HTTP lỗi, `404`, không kết nối được, quá 5 s | Như trên; kiểm tra kết nối vẫn chạy bình thường bằng câu mẫu |
-
 ## Trạng thái và cách máy chủ thi xử lý
 
-Trên sân khấu **không thử lại**: mỗi câu gọi một lần.
+Trên sân khấu mỗi câu hỏi được gửi và retry tối đa 3 lần nếu đội trả `429` hoặc `5xx`. Nếu vẫn không thành công, câu đó bị từ chối, 0 điểm. Máy chủ thi sẽ ghi lại trạng thái và điểm câu đó theo bảng sau:
 
 | Đội trả | Máy chủ thi xử lý | Điểm câu đó |
 |---|---|---|
-| `200` + SSE hoặc JSON hợp lệ, đọc được đáp án | Chấm | trắc nghiệm 1/0; bóc tách F1 theo trường |
+| `200` + SSE hoặc JSON hợp lệ, đọc được đáp án | Chấm | So khớp đáp án |
 | `200` nhưng JSON không có `choices` | Lỗi "không phải chat completion" | 0 |
 | `200` nhưng không đọc được đáp án (sai câu nhắc định dạng) | Ghi "không đọc được" | 0 |
 | `200` nhưng không có `usage` | Ghi "endpoint không trả usage" | 0 |
 | HTTP `4xx`, `5xx` (kể cả `429`) | Lỗi, hiện mã HTTP và 200 byte đầu của body (`error.message` nếu body là JSON kiểu OpenAI) | 0 |
 | Không kết nối được | Lỗi | 0 |
-| Quá timeout đội đã cấu hình (≤ 60 s) | Quá giờ | 0 |
+| Quá timeout đội đã cấu hình | Quá giờ | 0 |
 | Redirect `3xx` | Không theo, lỗi | 0 |
 
-**Kiểm tra kết nối.** Đầu mỗi lượt, máy chủ thi gửi một câu mẫu theo đúng cách trên tới cả 3 đội và hiện kết quả (đáp án đọc được,
-đúng/sai, độ trễ, TTFT). System prompt dùng cho câu mẫu tối đa 50 ký tự. Riêng bước này, `429` và `5xx` được thử lại tối đa 3 lần (chờ 2 s, 4 s); trên sân khấu thì không. Đội hoặc BTC bấm kiểm tra lại được. Ở bước Cấu hình, khung chat thử cũng gọi endpoint này.
