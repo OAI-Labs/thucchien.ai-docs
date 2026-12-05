@@ -61,7 +61,6 @@ server {
 | `GET /api/params` | Vòng 3 | tuỳ chọn | ngay sau health, chung hạn với health | như health | [C2: Health và Params](./c2-health-params) |
 | `POST /api/ingest` | Vòng 3 | bắt buộc nếu khai `ingest` | nạp tệp BGK, tài liệu của bảng, tệp mẫu public test | 60 s mỗi lần | [C2: Ingest](./c2-ingest) |
 | `GET /api/ingest/{job_id}` | Vòng 3 | khuyến nghị | theo dõi tiến độ nạp | SSE tới khi xong; JSON 5 s mỗi lần | [C2: Ingest](./c2-ingest) |
-| `POST /api/search` | Vòng 3 | tuỳ chọn, khai `search` | **hiện máy chủ thi chưa gọi**; dành cho kiểm retrieval, không tính điểm | — | [C2: Search](./c2-search) |
 
 `/api/generate` thay cho tên cũ `/api/query`.
 
@@ -105,6 +104,6 @@ Xem [Tự kiểm trước buổi tổng duyệt](./tu-kiem).
 
 | Phiên bản | Thay đổi |
 |---|---|
-| 2026-12-05 | Đồng bộ với hệ thống thi (task #1000): thêm trang Vòng 2 (video, nhiều lượt); `max_tokens` là đầu ra tối đa, không phải `max_model_len`, và ô trống không còn bị đặt bằng `max_model_len`; `stop` không đặt được trên màn thi đấu; thử lại mặc định 3 lần (1–5); health chờ tối đa 15 s; `/api/search` chưa được gọi; `as_of`, `answer_format`, `abstain`, `confidence`, `trace`, `clause` chưa được hệ thống thi gửi hoặc đọc; thêm chi tiết sự kiện hiển thị và sự kiện nạp tệp. |
+| 2026-12-05 | Đồng bộ với hệ thống thi (task #1000): thêm trang Vòng 2 (video, nhiều lượt); `max_tokens` là đầu ra tối đa, không phải `max_model_len`, và ô trống không còn bị đặt bằng `max_model_len`; `stop` không đặt được trên màn thi đấu; thử lại mặc định 3 lần (1–5); health chờ tối đa 15 s; bỏ `POST /api/search`, `as_of`, `answer_format`, `abstain`, `confidence`, `trace` khỏi hợp đồng (hệ thống thi không dùng); `clause` hiện cạnh Điều; `usage` là bắt buộc (thiếu thì câu đó 0 điểm); thêm chi tiết sự kiện hiển thị và sự kiện nạp tệp. |
 | 2026-12-02 | C1: mô tả `GET /v1/models` (tuỳ chọn; trần `max_tokens` trên form theo mô hình), đội tự đặt `max_tokens`. |
 | 2026-12-01 | Bản đầu tiên trên trang này. `/api/query` đổi tên thành `/api/generate`; thêm `POST /api/search` (tuỳ chọn); máy chủ thi gọi qua HTTPS 443, dịch vụ của đội ở cổng 26000; C1 và C2 dùng chung một mô hình sinh. |

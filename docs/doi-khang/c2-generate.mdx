@@ -50,9 +50,6 @@ Một câu hỏi một id. **Mọi lần thử lại của cùng câu dùng cùn
 <ApiParameter name="attempt" type="integer">
 Lần gọi thứ mấy của `request_id`: 1, 2, 3. Chỉ có ở lượt BGK hỏi; public test không gửi (hiểu là 1).
 </ApiParameter>
-<ApiParameter name="as_of, answer_format" type="string, object">
-Dành riêng, tuỳ chọn: ngày áp dụng pháp luật `YYYY-MM-DD`; `{"type": "mcq" | "yesno" | "free", "options"?: [...]}`. **Hiện máy chủ thi chưa gửi hai trường này**; đội đừng dựa vào chúng. BTC sẽ thông báo (tăng số phiên bản) khi bắt đầu gửi.
-</ApiParameter>
 <ApiParameter name="file_ids" type="array">
 Tuỳ chọn, chỉ khi BGK hỏi. Id các tệp BGK đã nạp qua [`/api/ingest`](./c2-ingest) (cùng `file_id` trong `meta`, dạng `jf-<mã>`; coi là chuỗi mờ); câu hỏi nói về các tệp này.
 </ApiParameter>
@@ -74,16 +71,7 @@ Căn cứ. Mỗi phần tử là object (bảng "Đối tượng citation") ho�
 <ApiParameter name="conclusion" type="string">
 ≤ 300 ký tự, in to trên màn khán giả. Không có thì màn hình lấy đoạn đầu `answer`.
 </ApiParameter>
-<ApiParameter name="abstain" type="boolean">
-`true` khi kho không có căn cứ cho câu trả lời; khi đó `citations: []`. Đội vẫn nên trả; **hiện hệ thống thi chưa đọc trường này**: việc từ chối được BGK đánh giá qua nội dung `answer`, nên hãy nói rõ trong `answer`.
-</ApiParameter>
-<ApiParameter name="confidence" type="number">
-0..1. Hiện hệ thống thi chưa đọc.
-</ApiParameter>
-<ApiParameter name="trace" type="object" isEnd>
-≤ 64 KB. Hiện hệ thống thi chưa đọc `trace` (đội vẫn nên trả để BTC đối chiếu khi cần). `calls[]`: mỗi lần gọi mô hình một phần tử `{"role", "model_id", "prompt_tokens", "completion_tokens", "latency_ms"?}`, `model_id`
-phải có trong `models[]` của health; `passages[]`: các đoạn đã dùng; `external_calls`: **phải bằng 0**.
-</ApiParameter>
+Hệ thống thi chỉ đọc `answer`, `citations`, `conclusion`. Các trường khác (ví dụ `abstain`, `confidence`, `trace`) bị bỏ qua. Khi kho không có căn cứ, **nói rõ trong `answer`** và để `citations: []`; BGK đánh giá qua nội dung.
 
 #### Đối tượng citation
 
@@ -94,7 +82,7 @@ Khuyến nghị là số hiệu văn bản trong kho chuẩn hoá BTC phát (ví
 Tên văn bản hoặc tên tệp.
 </ApiParameter>
 <ApiParameter name="article, clause" type="string">
-Điều, Khoản, ví dụ `"Điều 7"`, `"Khoản 9"`. Hiện hệ thống thi đọc và so khớp tới **Điều**; `clause` chưa được hiển thị hay so khớp.
+Điều, Khoản, ví dụ `"Điều 7"`, `"Khoản 9"`. `clause` hiện cạnh Điều trên màn hình; việc so khớp với đáp án chuẩn vẫn theo **Điều**.
 </ApiParameter>
 <ApiParameter name="quote" type="string">
 Khuyến nghị là đoạn **nguyên văn**. Hệ thống thi tự kiểm quote trên kho chuẩn hoá và tệp BGK (kết quả chỉ hiện cho BGK).
@@ -111,7 +99,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
 |---|---|---|
 | `token` | `{"delta"}`: một đoạn chữ của câu trả lời. Sự kiện không tên có `delta` cũng được tính. TTFT tính ở `token` đầu tiên | có |
 | `citations` | `{"citations": [...]}`, gửi lúc nào cũng được | không |
-| `done` | `{"answer", "citations"?, "conclusion"?, "abstain"?, "confidence"?, "trace"?}`; `answer` ở đây là câu trả lời cuối cùng | có |
+| `done` | `{"answer", "citations"?, "conclusion"?}`; `answer` ở đây là câu trả lời cuối cùng | có |
 | `error` | `{"error"}`: lượt đó báo lỗi, không thử lại | — |
 | sự kiện hiển thị | xem [Sự kiện hiển thị](./c2-su-kien-hien-thi) | không |
 
@@ -166,23 +154,21 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
 {
   "answer": "Chưa đủ điều kiện: hồ sơ thiếu văn bản uỷ quyền của các thành viên hộ gia đình (Điều 90 Khoản 2 Nghị định 168/2025/NĐ-CP).",
   "conclusion": "Chưa đủ điều kiện, thiếu văn bản uỷ quyền",
-  "abstain": false,
-  "confidence": 0.82,
   "citations": [
-    {"doc_id": "168/2025/NĐ-CP", "title": "Nghị định 168/2025/NĐ-CP", "article": "Điều 90", "clause": "Khoản 2",
-     "quote": "Trường hợp các thành viên hộ gia đình đăng ký hộ kinh doanh thì kèm theo bản sao biên bản họp thành viên hộ gia đình…"},
-    {"doc_id": "bgk:jf-3a1b9c0d2e4f", "title": "ho-so-dang-ky-ho-kinh-doanh.pdf", "page": 2, "quote": "Ngành, nghề kinh doanh: bán lẻ đồ uống"}
-  ],
-  "trace": {
-    "calls": [
-      {"role": "rewrite", "model_id": "team-b2/qwen3vl-32b-sft-v3", "prompt_tokens": 412, "completion_tokens": 38, "latency_ms": 540},
-      {"role": "embed", "model_id": "Qwen/Qwen3-Embedding-4B", "prompt_tokens": 61, "completion_tokens": 0, "latency_ms": 22},
-      {"role": "rerank", "model_id": "Qwen/Qwen3-Reranker-4B", "prompt_tokens": 3100, "completion_tokens": 0, "latency_ms": 180},
-      {"role": "generator", "model_id": "team-b2/qwen3vl-32b-sft-v3", "prompt_tokens": 2874, "completion_tokens": 96, "latency_ms": 3100}
-    ],
-    "passages": [{"doc_id": "168/2025/NĐ-CP", "article": "Điều 90", "score": 0.91}],
-    "external_calls": 0
-  }
+    {
+      "doc_id": "168/2025/NĐ-CP",
+      "title": "Nghị định 168/2025/NĐ-CP",
+      "article": "Điều 90",
+      "clause": "Khoản 2",
+      "quote": "Trường hợp các thành viên hộ gia đình đăng ký hộ kinh doanh thì kèm theo bản sao biên bản họp thành viên hộ gia đình…"
+    },
+    {
+      "doc_id": "bgk:jf-3a1b9c0d2e4f",
+      "title": "ho-so-dang-ky-ho-kinh-doanh.pdf",
+      "page": 2,
+      "quote": "Ngành, nghề kinh doanh: bán lẻ đồ uống"
+    }
+  ]
 }
 ```
 
@@ -191,14 +177,24 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
   "answer": "Dòng 2 của bảng (xe mô tô, không đội mũ bảo hiểm) vi phạm Điều 7; dòng 1 không có căn cứ trong kho nên không kết luận.",
   "conclusion": "Dòng 2 vi phạm Điều 7",
   "citations": [
-    {"doc_id": "168/2024/NĐ-CP", "article": "Điều 7", "clause": "Khoản 9", "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"},
-    {"doc_id": "bgk:jf-3a1b9c0d2e4f", "page": 1, "modality": "table", "bbox": [0.08, 0.31, 0.92, 0.42]}
-  ],
-  "abstain": false,
-  "trace": {"calls": [
-    {"role": "other", "model_id": "team-a/qwen3-vl-8b-sft", "prompt_tokens": 1450, "completion_tokens": 210, "latency_ms": 900},
-    {"role": "generator", "model_id": "team-a/qwen3-32b-sft", "prompt_tokens": 3100, "completion_tokens": 96, "latency_ms": 1800}
-  ], "external_calls": 0}
+    {
+      "doc_id": "168/2024/NĐ-CP",
+      "article": "Điều 7",
+      "clause": "Khoản 9",
+      "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"
+    },
+    {
+      "doc_id": "bgk:jf-3a1b9c0d2e4f",
+      "page": 1,
+      "modality": "table",
+      "bbox": [
+        0.08,
+        0.31,
+        0.92,
+        0.42
+      ]
+    }
+  ]
 }
 ```
 
@@ -206,9 +202,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
 {
   "answer": "Kho văn bản không có quy định về mức phạt vi phạm giao thông tại Singapore, nên hệ thống không đưa ra câu trả lời.",
   "conclusion": "Không có căn cứ trong kho",
-  "abstain": true,
-  "citations": [],
-  "trace": {"calls": [{"role": "generator", "model_id": "team-a/qwen3-32b-sft", "prompt_tokens": 2210, "completion_tokens": 61, "latency_ms": 1400}], "external_calls": 0}
+  "citations": []
 }
 ```
 
@@ -229,7 +223,7 @@ event: citations
 data: {"citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
 
 event: done
-data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}],"trace":{"calls":[{"role":"generator","model_id":"team-a/qwen3-32b-sft","prompt_tokens":2950,"completion_tokens":88}],"external_calls":0}}
+data: {"answer":"Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng.","conclusion":"Phạt 4–6 triệu đồng","citations":[{"doc_id":"168/2024/NĐ-CP","article":"Điều 7","clause":"Khoản 9"}]}
 
 ```
 

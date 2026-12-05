@@ -52,7 +52,7 @@ Hệ thống thi chấp nhận (`stop` ≤ 4 chuỗi) nhưng **màn thi đấu k
 Effort đội chọn ở bước Cấu hình, nếu có: `minimal`, `low`, `medium` hoặc `high`. Đây là tham số mở rộng duy nhất đặt được trên màn thi đấu.
 </ApiParameter>
 <ApiParameter name="(tham số riêng)" type="any" isEnd>
-≤ 20 khoá `extra` (chỉ đặt được qua cấu hình endpoint, không qua màn thi đấu), gộp thẳng vào body. Không được dùng `model`, `messages`, `stream`, `stream_options`, `n`, `tools`, `tool_choice`. Hệ thống không gửi `tools` và không chạy `tool_calls`.
+≤ 20 khoá `extra` (chỉ đặt được qua cấu hình endpoint, không qua màn thi đấu), gộp thẳng vào body. Không được dùng `model`, `messages`, `stream`, `stream_options`, `n`, `tools`, `tool_choice`. 
 </ApiParameter>
 
 **Timeout** mỗi câu do đội cấu hình, 1–60 giây. Trên sân khấu mỗi đội nhận một câu tại một thời điểm.
@@ -89,7 +89,7 @@ Suy luận (hoặc `reasoning`). Chỉ dùng để đo TTFT, **không** tính v�
 Câu trả lời khi đội trả JSON thường; TTFT bằng tổng thời gian.
 </ApiParameter>
 <ApiParameter name="usage" type="object" isEnd>
-`prompt_tokens`, `completion_tokens`, `total_tokens`. Khuyến nghị gửi ở chunk cuối.
+`prompt_tokens`, `completion_tokens`, `total_tokens`. **Bắt buộc**: ở chunk cuối khi stream, hoặc trong JSON. Thiếu thì câu đó bị từ chối, 0 điểm.
 </ApiParameter>
 
 </LeftColumn>
@@ -264,6 +264,7 @@ Trên sân khấu **không thử lại**: mỗi câu gọi một lần.
 | `200` + SSE hoặc JSON hợp lệ, đọc được đáp án | Chấm | trắc nghiệm 1/0; bóc tách F1 theo trường |
 | `200` nhưng JSON không có `choices` | Lỗi "không phải chat completion" | 0 |
 | `200` nhưng không đọc được đáp án (sai câu nhắc định dạng) | Ghi "không đọc được" | 0 |
+| `200` nhưng không có `usage` | Ghi "endpoint không trả usage" | 0 |
 | HTTP `4xx`, `5xx` (kể cả `429`) | Lỗi, hiện mã HTTP và 200 byte đầu của body (`error.message` nếu body là JSON kiểu OpenAI) | 0 |
 | Không kết nối được | Lỗi | 0 |
 | Quá timeout đội đã cấu hình (≤ 60 s) | Quá giờ | 0 |

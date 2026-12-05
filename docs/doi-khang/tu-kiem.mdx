@@ -18,7 +18,7 @@ tổng duyệt, BTC gọi lại các endpoint này qua HTTPS từ máy chủ thi
 - [ ] `POST /api/generate` với `stream: false` trả JSON có `answer`, `citations`; với `stream: true` trả SSE kết thúc bằng `done`.
 - [ ] Chữ hiện dần (proxy không buffer): `curl -N` thấy từng `token` tới, không dồn một cục ở cuối.
 - [ ] Gửi lại cùng `request_id` (`attempt: 2`) không chạy trùng; ngắt `curl` giữa chừng thì việc đang chạy bị huỷ (xem log của đội).
-- [ ] `trace.external_calls` = 0. Trên VM, `curl -m5 https://huggingface.co` phải **thất bại** (sau khi BTC khoá mạng).
+- [ ] Trên VM, `curl -m5 https://huggingface.co` phải **thất bại** (sau khi BTC khoá mạng).
 - [ ] `POST /api/ingest` trả `202` ngay (không chờ index); gửi lại cùng `sha256` trả `200` với job cũ; tệp quá cỡ trả `413`.
 - [ ] `GET /api/ingest/{job_id}` với `Accept: text/event-stream` chạy tới `done`; có `: ping` khi lâu không có sự kiện.
 - [ ] Mọi mô hình đang chạy khớp checkpoint và sha256 đã khai ở form nộp bài (06/12).

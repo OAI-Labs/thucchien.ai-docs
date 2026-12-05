@@ -77,14 +77,13 @@ Một video là một phiên. Mỗi request của phiên mang **toàn bộ lịc
 ## Cửa sổ ngữ cảnh và `usage`
 
 - **Ước lượng trước mỗi lượt:** `prompt_tokens + completion_tokens` của lượt trước (lấy từ `usage` đội trả ở chunk cuối) cộng ước
-  lượng câu mới (khoảng 3 ký tự mỗi token). Đội không trả `usage` thì ước lượng toàn bộ theo ký tự. **Token của video không được tính.**
+  lượng câu mới (khoảng 3 ký tự mỗi token). Thiếu `usage` thì câu đó bị từ chối (xem dưới). **Token của video không được tính.**
 - **Tự hạ `max_tokens`** (Vòng 1 không làm): `max_tokens` của lượt = nhỏ hơn của cấu hình đội và (cửa sổ − ước lượng prompt). Ví dụ trên:
   cửa sổ 8 192 trừ ước lượng 2 092 còn 6 100.
 - **Hết chỗ** (cửa sổ − ước lượng < 1): máy chủ **không gọi mô hình**, ghi lỗi "ngữ cảnh đã đầy: n / max token" và câu đó không có câu
   trả lời. Lịch sử không bị cắt bớt.
-- Màn hình đội hiện mức dùng cửa sổ (token đã dùng trên `max_model_len`; ghi "ước lượng" khi đội không trả `usage`).
-- **`usage` ở chunk cuối nên có.** Hệ thống thi không từ chối khi thiếu, nhưng không có `usage` thì mức dùng cửa sổ chỉ là ước lượng
-  và Vòng 1 mất số liệu token.
+- Màn hình đội hiện mức dùng cửa sổ (token đã dùng trên `max_model_len`).
+- **`usage` ở chunk cuối là bắt buộc.** Câu trả lời `200` không có `usage` (`prompt_tokens`, `completion_tokens`) bị từ chối và nhận 0 điểm, giống Vòng 1.
 
 ## Trạng thái
 

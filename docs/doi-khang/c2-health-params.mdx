@@ -56,7 +56,6 @@ Mọi mô hình đang phục vụ: `{"role", "id", "revision"?, "base"?, "params
 | `ingest_events` | `GET /api/ingest/{job_id}` trả SSE | hiện không đổi hành vi: máy chủ luôn xin SSE trước, đội trả JSON thì chuyển sang hỏi JSON |
 | `query_events` | `/api/generate` gửi sự kiện hiển thị | hiện không đổi hành vi: có sự kiện thì vẽ, không có thì màn hình chỉ có chữ và căn cứ |
 | `query_images` | nhận `images` trong `/api/generate` | máy chủ không gửi ảnh |
-| `search` | có `POST /api/search` | hiện máy chủ chưa gọi dù có khai |
 
 </LeftColumn>
 <RightColumn>
@@ -70,7 +69,7 @@ Mọi mô hình đang phục vụ: `{"role", "id", "revision"?, "base"?, "params
   "status": "ok",
   "model": "team-b2/qwen3vl-32b-sft-v3 + Qwen3-Embedding-4B",
   "index_docs": 412,
-  "capabilities": ["ingest", "ingest_events", "query_events", "query_images", "search"],
+  "capabilities": ["ingest", "ingest_events", "query_events", "query_images"],
   "ingest": {"accept": [".pdf", ".docx", ".txt", ".md", ".png", ".jpg"], "max_bytes": 67108864},
   "events": {"query": ["stage", "queries", "retrieval", "grade", "graph", "usage"],
              "ingest": ["status", "stage", "stats", "done", "error"]},
