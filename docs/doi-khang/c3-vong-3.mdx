@@ -298,7 +298,7 @@ vòng phân biệt bằng `iteration` (bắt đầu từ 1); màn hình hiện v
 - `hits` ≤ 20 phần tử: `{"doc_id", "article"?, "clause"?, "title"?, "score", "rank", "snippet"? (≤ 300 ký tự)}`, thêm tuỳ chọn:
   - `query_index`: truy vấn nào trong `queries` tìm ra đoạn này;
   - `source`: `corpus` hoặc `bgk_file`, kèm `file_id` khi là tệp BGK;
-  - `page`, `modality` (`text`, `image`, `table`), `bbox` (`[x0, y0, x1, y1]`, tỉ lệ 0..1 của trang);
+  - `page` (số trang);
   - `effective_from`, `effective_to`, `status` (`in_force`, `expired`, `amended`, `unknown`).
 - `total`: tổng số ứng viên trước khi cắt. Mỗi sự kiện là một vòng truy xuất mới.
 
@@ -339,7 +339,7 @@ Không có sự kiện tự kiểm căn cứ của đội: căn cứ do hệ th�
 | Guardrails, chống prompt injection | `guard` |
 | PageIndex, tìm theo cây mục lục | `tree` |
 | GraphRAG, GNN-RAG | `graph` có `mode`, `paths`, `communities`, `highlight` |
-| Vision-RAG, đa phương thức | `retrieval` với `method: "vision"`; `hits[]` có `page`, `modality`, `bbox` |
+| Vision-RAG, đa phương thức | `retrieval` với `method: "vision"`; `hits[]` có `page` |
 
 ### Ví dụ: pipeline cơ bản
 
