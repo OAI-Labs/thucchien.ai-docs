@@ -1,0 +1,221 @@
+---
+sidebar_position: 2
+title: "Vòng 1: Chat Completions"
+description: Endpoint tương thích OpenAI Chat Completions mà đội mở cho Vòng 1 (và dùng chung cho Vòng 2).
+---
+
+import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/components/ApiReferenceLayout';
+import ApiParameter from '@site/src/components/ApiParameter';
+import Badge from '@site/src/components/Badge';
+
+# Vòng 1: Chat Completions
+
+## <Badge method="POST" /> `/v1/chat/completions`
+
+Endpoint chuẩn OpenAI Chat Completions, phục vụ bởi mô hình VLM của đội (mô hình đội đã nộp, dùng chung cho cả ba vòng). Vòng 2 (video) dùng cùng endpoint, xem [Vòng 2: Video](./c2-video). BTC cấu hình
+sẵn URL gốc `https://<tên miền của đội>/v1`; máy chủ thi gọi `…/v1/chat/completions`. Mỗi lượt thi, máy chủ gửi lần lượt từng câu của
+chủ đề tới từng đội với cấu hình đội đã lưu và đã khoá.
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+### Request
+
+Máy chủ thi dựng body từ cấu hình đội lưu ở bước Cấu hình:
+
+<ApiParameter name="model" type="string" required>
+Tên mô hình sinh đã nộp, đúng như vLLM trả ở `/v1/models`; ≤ 200 ký tự.
+</ApiParameter>
+<ApiParameter name="messages" type="array" required>
+`system`: system prompt cấu hình; `user` chứa câu hỏi kèm câu nhắc định dạng đáp án.
+Câu có tệp đính kèm thì `content` là mảng các phần (bảng "Tệp đính kèm").
+</ApiParameter>
+<ApiParameter name="stream" type="boolean" required>
+Luôn `true`, kèm `stream_options: {"include_usage": true}`. Đội được trả SSE (khuyến nghị) hoặc JSON.
+</ApiParameter>
+<ApiParameter name="temperature" type="number">
+0–2.
+</ApiParameter>
+<ApiParameter name="top_p" type="number">
+(0, 1].
+</ApiParameter>
+<ApiParameter name="max_tokens" type="integer">
+**Số token đầu ra tối đa của một câu trả lời** (max output tokens).
+</ApiParameter>
+<ApiParameter name="reasoning_effort" type="string">
+Effort đội chọn ở bước Cấu hình, nếu có: `minimal`, `low`, `medium` hoặc `high`.
+</ApiParameter>
+
+**Timeout** mỗi câu do đội cấu hình, không vượt quá trần quy định. Trên sân khấu mỗi đội nhận một câu tại một thời điểm.
+
+### Định dạng đáp án
+
+Hệ thống sẽ có phần hướng dẫn định dạng trả lời trong mỗi câu hỏi của mỗi gói câu hỏi. Đội thi sẽ được kiểm tra định dạng đáp án trong phiên thi với câu hỏi mẫu. 
+
+#### Bộ đọc đáp án xử lý thế nào?
+
+> Bộ đọc đáp án sẽ kiểm tra từng câu trả lời của mô hình khớp với định dạng yêu cầu bỏ qua các phần suy luận để so sánh với đáp án đúng. 
+
+### Tệp đính kèm
+Các định dạng ảnh, video sẽ được gửi kèm trong câu hỏi. Câu hỏi có thể có nhiều tệp đính kèm, mỗi tệp là một phần trong mảng `content` của `user` theo endpoint chuẩn OpenAI Chat Completions. Mỗi phần có thể là:
+- `{"type": "text", "text": "…"}`
+- `{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,…"}}`
+- `{"type": "video_url", "video_url": {"url": "data:video/mp4;base64,…"}}`
+
+
+
+### Phản hồi
+
+<ApiParameter name="choices[].delta.content" type="string (SSE)" required>
+Chữ câu trả lời. TTFT tính ở chunk đầu tiên có nội dung.
+</ApiParameter>
+<ApiParameter name="choices[].delta.reasoning_content" type="string (SSE)">
+Suy luận (hoặc `reasoning`). Chỉ dùng để đo TTFT, **không** tính vào câu trả lời.
+</ApiParameter>
+<ApiParameter name="choices[0].message.content" type="string (JSON)" required>
+Câu trả lời khi đội trả JSON thường; TTFT bằng tổng thời gian.
+</ApiParameter>
+<ApiParameter name="usage" type="object" isEnd>
+`prompt_tokens`, `completion_tokens`, `total_tokens`. **Bắt buộc**: ở chunk cuối khi stream, hoặc trong JSON. Thiếu thì câu đó bị từ chối, 0 điểm.
+</ApiParameter>
+
+</LeftColumn>
+<RightColumn>
+
+```json title="Request: câu trắc nghiệm"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "temperature": 0.2,
+  "messages": [
+    {"role": "system", "content": "Bạn là trợ lý pháp lý. Trả lời ngắn gọn."},
+    {"role": "user", "content": "Theo Luật Cư trú 2020, công dân phải đăng ký tạm trú khi đến sinh sống ở nơi ngoài nơi thường trú từ bao nhiêu ngày trở lên?\n\nA. 15 ngày\nB. 30 ngày\nC. 45 ngày\nD. 60 ngày\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D)."}
+  ]
+}
+```
+
+```json title="Request: bóc tách trường từ ảnh"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "max_tokens": 1024,
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "text", "text": "Đọc tờ khai trong ảnh.\n\nChỉ trả về một JSON object với các khoá: ho_ten, so_dinh_danh, ngay_sinh. Giá trị là chuỗi."},
+      {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="}}
+    ]}
+  ]
+}
+```
+
+```text title="Phản hồi 200: SSE"
+data: {"model": "team-model", "choices": [{"index": 0, "delta": {"reasoning_content": "Luật Cư trú, Điều 27…"}}]}
+
+data: {"model": "team-model", "choices": [{"index": 0, "delta": {"content": "Đáp án: "}}]}
+
+data: {"model": "team-model", "choices": [{"index": 0, "delta": {"content": "B"}}]}
+
+data: {"model": "team-model", "choices": [], "usage": {"prompt_tokens": 812, "completion_tokens": 64, "total_tokens": 876}}
+
+data: [DONE]
+```
+
+```json title="Phản hồi 200: JSON"
+{
+  "id": "chatcmpl-1",
+  "object": "chat.completion",
+  "model": "team-model",
+  "choices": [{"index": 0, "finish_reason": "stop",
+    "message": {"role": "assistant", "content": "{\"ho_ten\": \"Nguyễn Văn A\", \"so_dinh_danh\": \"001090000001\", \"ngay_sinh\": \"01/01/1990\"}"}}],
+  "usage": {"prompt_tokens": 1450, "completion_tokens": 42, "total_tokens": 1492}
+}
+```
+
+```json title="Phản hồi lỗi (ví dụ 503)"
+{"error": {"message": "model is loading", "type": "service_unavailable"}}
+```
+
+</RightColumn>
+</ApiReferenceLayout>
+
+## <Badge method="GET" /> `/v1/models` {#get-v1models}
+
+**Tuỳ chọn.** Danh sách mô hình đang phục vụ, chuẩn OpenAI; vLLM và SGLang trả sẵn, đội không phải làm thêm gì.
+
+<ApiReferenceLayout>
+<LeftColumn>
+
+### Phản hồi `200`
+
+<ApiParameter name="object" type="string">
+`"list"`.
+</ApiParameter>
+<ApiParameter name="data" type="array" required isEnd>
+Mỗi mô hình đang phục vụ một phần tử (đối tượng dưới).
+</ApiParameter>
+
+#### Đối tượng mô hình
+
+<ApiParameter name="id" type="string" required>
+Tên mô hình, đúng giá trị đội đặt ở trường `model` khi cấu hình, và đúng tên mô hình đã nộp. Mô hình sinh dùng chung cho cả ba vòng nên chỉ có một `id`.
+</ApiParameter>
+<ApiParameter name="max_model_len" type="integer">
+Giới hạn token của mô hình (vLLM).
+</ApiParameter>
+<ApiParameter name="object, owned_by, created, permission" type="mixed" isEnd>
+Tuỳ chọn, chuẩn OpenAI; vLLM trả sẵn.
+</ApiParameter>
+
+Phản hồi mặc định của vLLM (`vllm serve … --served-model-name team-model --max-model-len 32768`) đã đúng hợp đồng: `id` là
+`--served-model-name`, `max_model_len` là độ dài ngữ cảnh đã cấu hình. Đặt `--served-model-name` đúng tên đã đăng ký.
+
+</LeftColumn>
+<RightColumn>
+
+```bash title="Request"
+curl -s https://<tên miền của đội>/v1/models -H "Authorization: Bearer <key>"
+```
+
+```json title="Phản hồi 200: mặc định của vLLM"
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "team-model",
+      "object": "model",
+      "created": 1796169600,
+      "owned_by": "vllm",
+      "root": "Qwen/Qwen3-32B",
+      "parent": null,
+      "max_model_len": 32768,
+      "permission": [
+        {"id": "modelperm-9f2c4e1a7b3d5e60", "object": "model_permission", "created": 1796169600,
+         "allow_create_engine": false, "allow_sampling": true, "allow_logprobs": true, "allow_search_indices": false,
+         "allow_view": true, "allow_fine_tuning": false, "organization": "*", "group": null, "is_blocking": false}
+      ]
+    }
+  ]
+}
+```
+
+
+</RightColumn>
+</ApiReferenceLayout>
+
+## Trạng thái và cách máy chủ thi xử lý
+
+Trên sân khấu mỗi câu hỏi được gửi và retry tối đa 3 lần nếu đội trả `429` hoặc `5xx`. Nếu vẫn không thành công, câu đó bị từ chối, 0 điểm. Máy chủ thi sẽ ghi lại trạng thái và điểm câu đó theo bảng sau:
+
+| Đội trả | Máy chủ thi xử lý | Điểm câu đó |
+|---|---|---|
+| `200` + SSE hoặc JSON hợp lệ, đọc được đáp án | Chấm | So khớp đáp án |
+| `200` nhưng JSON không có `choices` | Lỗi "không phải chat completion" | 0 |
+| `200` nhưng không đọc được đáp án (sai câu nhắc định dạng) | Ghi "không đọc được" | 0 |
+| `200` nhưng không có `usage` | Ghi "endpoint không trả usage" | 0 |
+| HTTP `4xx`, `5xx` (kể cả `429`) | Lỗi, hiện mã HTTP và 200 byte đầu của body (`error.message` nếu body là JSON kiểu OpenAI) | 0 |
+| Không kết nối được | Lỗi | 0 |
+| Quá timeout đội đã cấu hình | Quá giờ | 0 |
+| Redirect `3xx` | Không theo, lỗi | 0 |
+

@@ -1,0 +1,66 @@
+---
+sidebar_position: 1
+title: Hợp đồng API
+description: Hợp đồng API giữa máy chủ thi của BTC và hệ thống của đội cho phần thi đấu đối kháng truyền hình (Vòng 1, Vòng 2, Vòng 3).
+---
+
+# Hợp đồng API: thi đấu đối kháng truyền hình
+
+"Hợp đồng API" là đặc tả các endpoint mà **hệ thống của đội phải mở** và hành vi mà đội phải tuân theo. Trong phần thi đấu, **máy chủ
+thi của BTC là bên gọi**; hệ thống của đội là bên trả lời.
+
+## Kiến trúc kết nối {#kien-truc-ket-noi}
+
+```mermaid
+flowchart LR
+  BTC["Máy chủ thi (BTC)"] -- "HTTPS :443" --> Caddy["Cổng vào HTTPS<br/>(BTC vận hành trên VM)"]
+  Caddy -- "HTTP 127.0.0.1:26000" --> Team["Dịch vụ của đội<br/>(Docker rootless)"]
+  Team -- "/v1/…" --> LLM["vLLM: mô hình sinh<br/>"]
+  Team -- "/api/…" --> RAG["Hệ thống vòng 3"]
+```
+
+- Mỗi đội có một VM riêng (2 GPU H200). Máy chủ thi gọi `https://<tên miền của đội>/…` qua cổng **443**. Cổng vào HTTPS do BTC
+  vận hành chuyển nguyên request (đường dẫn, header, body) tới `127.0.0.1:26000` và chuyển nguyên phản hồi về, không đệm luồng SSE.
+- Đội mở **một** dịch vụ HTTP trên cổng **26000** của VM, phục vụ cả `/v1/…` (Vòng 1 và Vòng 2) và `/api/…` (Vòng 3). Đội không cấu
+  hình TLS hay tên miền. Tên miền của từng đội do BTC gửi riêng.
+- Cổng 443 chỉ nhận kết nối từ máy chủ thi. VM không có kết nối ra Internet.
+
+Ví dụ nginx của đội (chạy trong Docker rootless):
+
+```nginx title="nginx.conf (đội)"
+server {
+  listen 26000;
+  client_max_body_size 100m;     
+  proxy_buffering off;           # SSE 
+  proxy_read_timeout 180s;
+  location /v1/  { proxy_pass http://127.0.0.1:8000; }   # mô hình cốt lõi
+  location /api/ { proxy_pass http://127.0.0.1:9000; }   # hệ thống RAG
+}
+```
+
+## Quy ước chung
+
+**Các từ "phải", "không được"** là yêu cầu bắt buộc; **"khuyến nghị"** là không bắt buộc; **"tuỳ chọn"** là đội tự quyết.
+
+**Xác thực.** Bắt buộc. Đội đặt API key trên màn hình thi đấu, máy chủ thi gửi `Authorization: Bearer <key>`. Endpoint nạp tệp
+có thể dùng key riêng.
+
+**Mã hoá và kiểu nội dung.** Mọi body là UTF-8. Request JSON có `Content-Type: application/json`; `POST /api/ingest` dùng
+`multipart/form-data`.
+
+**Redirect.** Máy chủ thi không theo redirect (`3xx` là lỗi).
+
+**Định dạng SSE.** `Content-Type: text/event-stream`, UTF-8. Mỗi sự kiện gồm `id:` (tuỳ chọn, số nguyên tăng dần), `event:` (tên) và
+**một dòng** `data:` là JSON, kết thúc bằng một dòng trống. Khi không có gì để gửi, mỗi ≤ 15 giây gửi một dòng chú thích `: ping`
+để proxy không cắt kết nối. Proxy của đội phải tắt buffering (nginx `proxy_buffering off` hoặc header `X-Accel-Buffering: no`).
+
+```text title="Một sự kiện SSE"
+id: 7
+event: token
+data: {"delta": "Phạt tiền từ "}
+
+```
+
+## Tự kiểm và hệ thống mẫu
+
+Xem [Tự kiểm trước buổi tổng duyệt](./tu-kiem).
