@@ -1,7 +1,7 @@
 ---
 sidebar_position: 9
 title: Luồng thi trên nền tảng
-description: Màn hình đội thi, màn khán giả và phần BGK đặt câu hỏi ở từng bước của Challenge 1 và Challenge 2.
+description: Màn hình đội thi, màn khán giả và phần BGK đặt câu hỏi ở từng bước của Vòng 1, Vòng 2 và Vòng 3.
 ---
 
 # Luồng thi trên nền tảng
@@ -15,7 +15,7 @@ Giao diện có thể thay đổi nhỏ trước ngày thi. URL endpoint trong �
 `https://<tên miền của đội>` (xem [Hợp đồng API](./hop-dong-api#kien-truc-ket-noi)).
 :::
 
-## Challenge 1
+## Vòng 1
 
 Mỗi bảng thi 3 lượt. Mỗi lượt một đội chọn một chủ đề chưa được chọn; cả 3 đội trả lời bộ câu của chủ đề đó qua
 [`/v1/chat/completions`](./c1-chat-completions). Thanh bước ở đầu màn hình cho biết bước hiện tại.
@@ -37,7 +37,7 @@ URL, mô hình, API key, timeout rồi bấm **Lưu & kiểm tra** nếu cần. 
 
 ![Màn đội C1: chọn chủ đề](./img/c1-03-chon-chu-de.webp)
 
-### 4. Cấu hình (3 phút)
+### 4. Cấu hình (mặc định 2 phút)
 
 Đội chỉnh mô hình, system prompt, timeout, effort, temperature, top P, max tokens và bấm **Lưu cấu hình**. Khung **Thử prompt** bên
 phải gửi câu hỏi thử (kèm tệp như câu hỏi thật) tới endpoint với cấu hình đang soạn. Hết giờ, máy chủ tự khoá và dùng cấu hình đã lưu
@@ -66,7 +66,21 @@ Màn khán giả cùng lúc: tiến độ của cả 3 đội, đường đua s�
 
 ![Màn đội C1: kết thúc lượt, chờ lượt sau](./img/c1-08-xong-luot.webp)
 
-## Challenge 2
+## Vòng 2: video tình huống
+
+Ảnh chụp màn Vòng 2 sẽ bổ sung sau; dưới đây là các bước (chi tiết hợp đồng ở [Vòng 2: Video](./c3-video)).
+
+1. **Kiểm tra kết nối.** Như Vòng 1: một câu chữ mẫu (không có video) tới endpoint của từng đội. Cấu hình **một lần cho cả vòng**
+   (mặc định 3 phút), không chọn chủ đề.
+2. **Chiếu video** cho trường quay. Hết video, máy chủ gửi video kèm câu 1 tới cả 3 đội cùng lúc.
+3. **Từng câu**: câu k+1 chỉ hiện khi cả 3 đội xong câu k (hoặc hết giờ, mặc định 30 giây mỗi câu tự động). Mỗi đội thấy câu trả lời của
+   mình hiện dần; BTC có thể ẩn đáp án tới khi MC công bố.
+4. **BGK hỏi tiếp** trên chính phiên video (câu ≤ 2 000 ký tự, không giới hạn số câu, mặc định chờ tối đa 120 giây mỗi câu).
+5. **Đối chiếu** đáp án đúng, rồi sang video mới (hội thoại mới).
+
+Màn đội hiện mức dùng cửa sổ ngữ cảnh (token đã dùng / `max_model_len`).
+
+## Vòng 3 (Challenge 2 cũ)
 
 Một bảng gồm public test 15 phút, rồi BGK đặt câu hỏi, rồi BGK chấm điểm. Hệ thống của đội trả lời qua
 [`/api/generate`](./c2-generate); tài liệu vào hệ thống qua [`/api/ingest`](./c2-ingest).

@@ -1,10 +1,10 @@
 ---
 sidebar_position: 4
-title: "C2: Sự kiện hiển thị"
+title: "Vòng 3: Sự kiện hiển thị"
 description: Các sự kiện tuỳ chọn trong luồng SSE của /api/generate để màn hình vẽ cách hệ thống RAG làm việc.
 ---
 
-# Challenge 2: Sự kiện hiển thị
+# Vòng 3: Sự kiện hiển thị
 
 Trong luồng SSE của [`/api/generate`](./c2-generate), ngoài `token`, `citations`, `done`, `error`, đội được gửi thêm **sự kiện hiển thị**
 để màn hình đội, BGK, BTC và màn khán giả vẽ cách hệ thống làm việc (bước, đoạn tìm được, đồ thị, token…).
@@ -25,7 +25,7 @@ Trong luồng SSE của [`/api/generate`](./c2-generate), ngoài `token`, `citat
 |---|---|---|
 | Cỡ mỗi `data` | ≤ 16 KB | sự kiện bị bỏ, có đếm |
 | Số sự kiện không phải `token` mỗi câu | ≤ 200 | phần thừa bị bỏ |
-| `thinking` | ≤ 2 KB mỗi sự kiện, ≤ 16 KB mỗi câu | phần thừa bị bỏ |
+| `thinking` | ≤ 16 KB mỗi sự kiện (như mọi sự kiện), tổng ≤ 16 KB mỗi câu | sự kiện làm vượt tổng bị bỏ, có đếm |
 | Cả stream | ≤ 2 MB | lượt đó báo lỗi |
 | Tốc độ lên màn hình | ≤ 10 sự kiện mỗi giây mỗi đội; `stage`, `stats`, `retrieval` chỉ giữ bản mới nhất trong mỗi 100 ms | gộp; `token` không bị gộp |
 | Mảng trong sự kiện | theo từng sự kiện bên dưới | cắt bớt, có đếm |
@@ -98,15 +98,15 @@ kiện sẵn có nếu đủ; các sự kiện dưới đây chỉ dùng khi mà
 
 ## Ai thấy gì
 
-Mặc định; BTC bật/tắt từng loại.
+Mặc định; BTC bật/tắt từng loại (`thinking` và `guard` lên màn khán giả chỉ khi BTC bật thêm; `stage`, `usage`, `retrieval`, `graph` luôn có trừ khi BTC tắt).
 
 | Sự kiện | Màn đội (của mình) | BGK | BTC | Màn khán giả |
 |---|---|---|---|---|
 | `stage`, `usage` | có | có | có | có |
 | `retrieval`, `graph` | có | có | có | có (top 5, đồ thị rút gọn) |
 | `thinking` | có | có | có | không |
-| `queries`, `route`, `plan`, `action`, `filter`, `tree` | có | có | có | theo `display` của đội |
-| `grade`, `context`, `guard` | có | có | có | theo `display` |
+| `queries`, `route`, `plan`, `action`, `filter`, `tree`, `grade`, `context` | có | có | có | theo `display` của đội |
+| `guard` | có | có | có | không (chỉ khi BTC bật thêm) |
 
 Màn khán giả, mỗi đội: một thanh bước, bộ đếm token và **một khung chính** theo `display` đội khai ở [`/api/health`](./c2-health-params)
 (tối đa 2). Không khai thì lấy theo thứ tự `graph` → `tree` → `retrieval` → `queries` → `action`. Chữ trong `label`, `snippet`, `text`

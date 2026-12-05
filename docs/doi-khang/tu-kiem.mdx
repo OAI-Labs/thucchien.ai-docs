@@ -11,8 +11,8 @@ tổng duyệt, BTC gọi lại các endpoint này qua HTTPS từ máy chủ thi
 
 ## Danh mục
 
-- [ ] `GET /api/health` trả `200`, `"status": "ok"` trong ≤ 5 s; `capabilities`, `models[]`, `index.corpus_sha256` khai đúng.
-- [ ] (Tuỳ chọn) `GET /v1/models` có `data[].id` đúng tên mô hình sinh đã đăng ký (dùng chung C1 và C2).
+- [ ] `GET /api/health` trả `200`, `"status": "ok"` trong ≤ 5 s (hệ thống chờ tối đa 15 s); `capabilities`, `models[]`, `index.corpus_sha256` khai đúng.
+- [ ] (Tuỳ chọn) `GET /v1/models` có `data[].id` đúng tên mô hình sinh đã nộp (dùng chung cả ba vòng). `max_model_len` đủ lớn: Vòng 1 `max_tokens` + prompt phải nhỏ hơn nó.
 - [ ] `POST /v1/chat/completions` (`stream: true`) trả SSE kết thúc bằng `data: [DONE]`, đáp án nằm trong `delta.content`, đúng câu nhắc
       định dạng, trong thời gian timeout đội sẽ cấu hình (≤ 60 s).
 - [ ] `POST /api/generate` với `stream: false` trả JSON có `answer`, `citations`; với `stream: true` trả SSE kết thúc bằng `done`.
@@ -21,7 +21,7 @@ tổng duyệt, BTC gọi lại các endpoint này qua HTTPS từ máy chủ thi
 - [ ] `trace.external_calls` = 0. Trên VM, `curl -m5 https://huggingface.co` phải **thất bại** (sau khi BTC khoá mạng).
 - [ ] `POST /api/ingest` trả `202` ngay (không chờ index); gửi lại cùng `sha256` trả `200` với job cũ; tệp quá cỡ trả `413`.
 - [ ] `GET /api/ingest/{job_id}` với `Accept: text/event-stream` chạy tới `done`; có `: ping` khi lâu không có sự kiện.
-- [ ] Mọi mô hình đang chạy có trong `model-registry.json`, hash khớp.
+- [ ] Mọi mô hình đang chạy khớp checkpoint và sha256 đã khai ở form nộp bài (06/12).
 
 ## Lệnh mẫu
 

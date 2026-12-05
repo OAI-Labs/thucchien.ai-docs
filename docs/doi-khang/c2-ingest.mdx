@@ -1,6 +1,6 @@
 ---
 sidebar_position: 6
-title: "C2: Ingest"
+title: "Vòng 3: Ingest"
 description: POST /api/ingest (máy chủ BTC đẩy tệp vào hệ thống đội) và GET /api/ingest/{job_id} (tiến độ nạp).
 ---
 
@@ -8,7 +8,7 @@ import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/component
 import ApiParameter from '@site/src/components/ApiParameter';
 import Badge from '@site/src/components/Badge';
 
-# Challenge 2: Ingest
+# Vòng 3: Ingest
 
 VM của đội không có kết nối ra Internet, nên tài liệu chỉ vào VM bằng một đường: **máy chủ BTC gọi vào** `POST /api/ingest` của đội.
 Đội tự quyết lúc nạp (bấm "Nạp vào hệ thống") và cách nạp (OCR, chia đoạn, đồ thị…); hợp đồng chỉ quy định phần nhận tệp và báo
@@ -45,7 +45,7 @@ Nội dung tệp, có `filename` và `Content-Type` của phần.
 #### Đối tượng `meta`
 
 <ApiParameter name="file_id" type="string" required>
-Id tệp phía BTC. Dùng lại trong `file_ids` của `/api/generate` và trong `doc_id` = `bgk:<file_id>` của căn cứ.
+Id tệp phía BTC (tệp BGK dạng `jf-<mã>`; coi là chuỗi mờ). Dùng lại trong `file_ids` của `/api/generate` và trong `doc_id` = `bgk:<file_id>` của căn cứ.
 </ApiParameter>
 <ApiParameter name="name, mime, size" type="string, string, integer" required>
 Tên tệp, kiểu MIME, cỡ (byte).
@@ -92,20 +92,20 @@ Content-Type: application/pdf
 Content-Disposition: form-data; name="meta"
 Content-Type: application/json
 
-{"file_id": "f-3", "name": "ho-so-dang-ky-ho-kinh-doanh.pdf", ...}
+{"file_id": "jf-3a1b9c0d2e4f", "name": "ho-so-dang-ky-ho-kinh-doanh.pdf", ...}
 ------aitc--
 ```
 
 ```json title="meta"
 {
-  "file_id": "f-3",
+  "file_id": "jf-3a1b9c0d2e4f",
   "name": "ho-so-dang-ky-ho-kinh-doanh.pdf",
   "mime": "application/pdf",
   "size": 812345,
   "sha256": "9f2c5e0a4b7d1c3e8f6a2b4d0c9e7f1a3b5d7c9e1f3a5b7d9c1e3f5a7b9d1c3e",
   "group": "B",
   "sent_at": "2026-12-05T09:41:07Z",
-  "request_id": "ing-f-3-team-b2",
+  "request_id": "ing-jf-3a1b9c0d2e4f-team-b2",
   "attempt": 1,
   "source": "bgk_file"
 }
@@ -134,7 +134,7 @@ Content-Type: application/json
 | `200` có `job_id` | Tệp đã nhận trước đó; theo dõi job cũ |
 | `2xx` thiếu `job_id` | Lỗi, không gửi lại |
 | `413` (quá cỡ), `415` (sai loại), `422` (hỏng) và mọi `4xx` khác | Lỗi, **không** gửi lại; hiện `error` trên màn hình đội |
-| `5xx`, không kết nối được, quá 60 s | Gửi lại, **tổng tối đa 3 lần**, cùng `request_id`, `attempt` tăng |
+| `5xx`, không kết nối được, quá 60 s | Gửi lại, **mặc định tổng 3 lần** (BTC đổi được 1–5), cùng `request_id`, `attempt` tăng; `429` không gửi lại |
 
 ## <Badge method="GET" /> `/api/ingest/{job_id}`
 

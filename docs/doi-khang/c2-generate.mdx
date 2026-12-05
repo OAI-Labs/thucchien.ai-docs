@@ -1,14 +1,14 @@
 ---
 sidebar_position: 3
-title: "C2: Generate"
-description: POST /api/generate, endpoint trả lời câu hỏi của hệ thống RAG cho Challenge 2.
+title: "Vòng 3: Generate"
+description: POST /api/generate, endpoint trả lời câu hỏi của hệ thống RAG cho Vòng 3.
 ---
 
 import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/components/ApiReferenceLayout';
 import ApiParameter from '@site/src/components/ApiParameter';
 import Badge from '@site/src/components/Badge';
 
-# Challenge 2: Generate
+# Vòng 3: Generate
 
 ## <Badge method="POST" /> `/api/generate`
 
@@ -17,9 +17,9 @@ Hệ thống RAG của đội nhận một câu hỏi và trả câu trả lời
 | Lúc | `stream` | Đội trả | Thử lại |
 |---|---|---|---|
 | Public test (20 câu, 4 câu song song) | `false` | JSON | không |
-| BGK hỏi | `true` | SSE (khuyến nghị) hoặc JSON | tối đa 3 lần, chỉ trước token đầu tiên |
+| BGK hỏi | `true` | SSE (khuyến nghị) hoặc JSON | mặc định 3 lần gọi (BTC đổi được 1–5), chỉ trước token đầu tiên |
 
-Timeout **120 giây** mỗi lần gọi, tính cả stream.
+Timeout **120 giây** mỗi lần gọi (mặc định, BTC đổi được), tính cả stream.
 
 <ApiReferenceLayout>
 <LeftColumn>
@@ -33,13 +33,13 @@ Câu hỏi. ≤ 4 000 byte khi BGK hỏi, ≤ 8 000 byte ở public test. Câu t
 "Trả lời bằng đúng một chữ cái của phương án đúng (…) và nêu căn cứ."
 </ApiParameter>
 <ApiParameter name="session_id" type="string">
-Phiên hội thoại. BGK bấm "Phiên mới" thì id mới và `history` rỗng.
+Phiên hội thoại (luôn có). BGK bấm "Phiên mới" thì id mới và `history` rỗng.
 </ApiParameter>
 <ApiParameter name="history" type="array" required>
 Các lượt trước của phiên: `{"role": "user" | "assistant", "content"}`. Chỉ gồm câu trả lời của **chính đội**. Rỗng ở public test.
 </ApiParameter>
 <ApiParameter name="params" type="object" required>
-Giá trị đội đã lưu cho các tham số khai ở [`/api/params`](./c2-health-params) (có thể rỗng). Chụp lại lúc BTC chuyển sang BGK hỏi.
+Giá trị đội đã lưu cho các tham số khai ở [`/api/params`](./c2-health-params) (có thể rỗng), **cộng** hai trường BTC thêm: `max_tokens` (số token đầu ra tối đa của Vòng 3, mặc định 4 096; số nhỏ hơn của chính đội được giữ) và `max_model_len` (cửa sổ ngữ cảnh, chỉ khi BTC đặt). Hệ thống không biết hai tham số này thì bỏ qua. Chụp lại lúc BTC chuyển sang BGK hỏi.
 </ApiParameter>
 <ApiParameter name="stream" type="boolean" required>
 `true` khi BGK hỏi, `false` ở public test.
@@ -48,16 +48,13 @@ Giá trị đội đã lưu cho các tham số khai ở [`/api/params`](./c2-hea
 Một câu hỏi một id. **Mọi lần thử lại của cùng câu dùng cùng id.** Đội chống trùng theo id này.
 </ApiParameter>
 <ApiParameter name="attempt" type="integer">
-Lần gọi thứ mấy của `request_id`: 1, 2, 3. Thiếu thì coi là 1.
+Lần gọi thứ mấy của `request_id`: 1, 2, 3. Chỉ có ở lượt BGK hỏi; public test không gửi (hiểu là 1).
 </ApiParameter>
-<ApiParameter name="as_of" type="string">
-Tuỳ chọn. Ngày áp dụng pháp luật, `YYYY-MM-DD`.
-</ApiParameter>
-<ApiParameter name="answer_format" type="object">
-Tuỳ chọn. `{"type": "mcq" | "yesno" | "free", "options"?: [...]}`.
+<ApiParameter name="as_of, answer_format" type="string, object">
+Dành riêng, tuỳ chọn: ngày áp dụng pháp luật `YYYY-MM-DD`; `{"type": "mcq" | "yesno" | "free", "options"?: [...]}`. **Hiện máy chủ thi chưa gửi hai trường này**; đội đừng dựa vào chúng. BTC sẽ thông báo (tăng số phiên bản) khi bắt đầu gửi.
 </ApiParameter>
 <ApiParameter name="file_ids" type="array">
-Tuỳ chọn, chỉ khi BGK hỏi. Id các tệp BGK đã nạp qua [`/api/ingest`](./c2-ingest) (cùng `file_id` trong `meta`); câu hỏi nói về các tệp này.
+Tuỳ chọn, chỉ khi BGK hỏi. Id các tệp BGK đã nạp qua [`/api/ingest`](./c2-ingest) (cùng `file_id` trong `meta`, dạng `jf-<mã>`; coi là chuỗi mờ); câu hỏi nói về các tệp này.
 </ApiParameter>
 <ApiParameter name="images" type="array" isEnd>
 Tuỳ chọn, chỉ khi BGK hỏi và đội khai `query_images` ở health. Tối đa 3 ảnh `{"name", "mime": "image/png" | "image/jpeg", "data_base64"}`,
@@ -78,13 +75,13 @@ Căn cứ. Mỗi phần tử là object (bảng "Đối tượng citation") ho�
 ≤ 300 ký tự, in to trên màn khán giả. Không có thì màn hình lấy đoạn đầu `answer`.
 </ApiParameter>
 <ApiParameter name="abstain" type="boolean">
-`true` khi kho không có căn cứ cho câu trả lời; khi đó `citations: []`.
+`true` khi kho không có căn cứ cho câu trả lời; khi đó `citations: []`. Đội vẫn nên trả; **hiện hệ thống thi chưa đọc trường này**: việc từ chối được BGK đánh giá qua nội dung `answer`, nên hãy nói rõ trong `answer`.
 </ApiParameter>
 <ApiParameter name="confidence" type="number">
-0..1, chỉ hiển thị.
+0..1. Hiện hệ thống thi chưa đọc.
 </ApiParameter>
 <ApiParameter name="trace" type="object" isEnd>
-≤ 64 KB. `calls[]`: mỗi lần gọi mô hình một phần tử `{"role", "model_id", "prompt_tokens", "completion_tokens", "latency_ms"?}`, `model_id`
+≤ 64 KB. Hiện hệ thống thi chưa đọc `trace` (đội vẫn nên trả để BTC đối chiếu khi cần). `calls[]`: mỗi lần gọi mô hình một phần tử `{"role", "model_id", "prompt_tokens", "completion_tokens", "latency_ms"?}`, `model_id`
 phải có trong `models[]` của health; `passages[]`: các đoạn đã dùng; `external_calls`: **phải bằng 0**.
 </ApiParameter>
 
@@ -97,13 +94,13 @@ Khuyến nghị là số hiệu văn bản trong kho chuẩn hoá BTC phát (ví
 Tên văn bản hoặc tên tệp.
 </ApiParameter>
 <ApiParameter name="article, clause" type="string">
-Điều, Khoản, ví dụ `"Điều 7"`, `"Khoản 9"`.
+Điều, Khoản, ví dụ `"Điều 7"`, `"Khoản 9"`. Hiện hệ thống thi đọc và so khớp tới **Điều**; `clause` chưa được hiển thị hay so khớp.
 </ApiParameter>
 <ApiParameter name="quote" type="string">
 Khuyến nghị là đoạn **nguyên văn**. Hệ thống thi tự kiểm quote trên kho chuẩn hoá và tệp BGK (kết quả chỉ hiện cho BGK).
 </ApiParameter>
 <ApiParameter name="page, modality, bbox" type="mixed" isEnd>
-Tuỳ chọn: trang; `text` | `image` | `table`; `[x0, y0, x1, y1]` tỉ lệ 0..1 của trang.
+Tuỳ chọn: trang (`page` được đọc); `modality` (`text` | `image` | `table`) và `bbox` (`[x0, y0, x1, y1]` tỉ lệ 0..1) hiện chưa được đọc.
 </ApiParameter>
 
 ### Trả lời stream (SSE)
@@ -119,7 +116,8 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
 | sự kiện hiển thị | xem [Sự kiện hiển thị](./c2-su-kien-hien-thi) | không |
 
 - Stream đóng mà chưa có `done` là lỗi. Sự kiện tới sau `done` bị bỏ.
-- Cả stream ≤ 2 MB; mỗi `data` ≤ 16 KB.
+- Cả stream ≤ 2 MB (vượt thì câu lỗi vì chưa có `done`); mỗi `data` hiển thị ≤ 16 KB.
+- `conclusion` bị cắt ở 300 ký tự; câu trả lời hiện trên màn tối đa 32 000 ký tự.
 
 </LeftColumn>
 <RightColumn>
@@ -132,12 +130,10 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
     {"role": "user", "content": "Hồ sơ đăng ký hộ kinh doanh gồm những giấy tờ gì?"},
     {"role": "assistant", "content": "Gồm giấy đề nghị đăng ký hộ kinh doanh, bản sao giấy tờ pháp lý của chủ hộ…"}
   ],
-  "params": {"top_k": 8, "mode": "hybrid"},
+  "params": {"top_k": 8, "mode": "hybrid", "max_tokens": 4096},
   "stream": true,
   "request_id": "bgk-41-team-b2",
-  "attempt": 1,
-  "as_of": "2026-12-05",
-  "answer_format": {"type": "free"}
+  "attempt": 1
 }
 ```
 
@@ -146,7 +142,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
   "query": "Người điều khiển xe mô tô không đội mũ bảo hiểm bị phạt bao nhiêu?\n\nA. 200.000–300.000 đồng\nB. 400.000–600.000 đồng\nC. 800.000–1.000.000 đồng\nD. 2.000.000–3.000.000 đồng\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C, D) và nêu căn cứ.",
   "session_id": "public-A-team-a-3",
   "history": [],
-  "params": {"top_k": 5},
+  "params": {"top_k": 5, "max_tokens": 4096},
   "stream": false,
   "request_id": "pub-team-a-3-q7"
 }
@@ -161,7 +157,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
   "stream": true,
   "request_id": "bgk-14-team-a",
   "attempt": 1,
-  "file_ids": ["f-3"],
+  "file_ids": ["jf-3a1b9c0d2e4f"],
   "images": [{"name": "bang-phat.png", "mime": "image/png", "data_base64": "iVBORw0KGgo="}]
 }
 ```
@@ -175,7 +171,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
   "citations": [
     {"doc_id": "168/2025/NĐ-CP", "title": "Nghị định 168/2025/NĐ-CP", "article": "Điều 90", "clause": "Khoản 2",
      "quote": "Trường hợp các thành viên hộ gia đình đăng ký hộ kinh doanh thì kèm theo bản sao biên bản họp thành viên hộ gia đình…"},
-    {"doc_id": "bgk:f-3", "title": "ho-so-dang-ky-ho-kinh-doanh.pdf", "page": 2, "quote": "Ngành, nghề kinh doanh: bán lẻ đồ uống"}
+    {"doc_id": "bgk:jf-3a1b9c0d2e4f", "title": "ho-so-dang-ky-ho-kinh-doanh.pdf", "page": 2, "quote": "Ngành, nghề kinh doanh: bán lẻ đồ uống"}
   ],
   "trace": {
     "calls": [
@@ -196,7 +192,7 @@ Khi request có `stream: true`: `200`, `Content-Type: text/event-stream`, kết 
   "conclusion": "Dòng 2 vi phạm Điều 7",
   "citations": [
     {"doc_id": "168/2024/NĐ-CP", "article": "Điều 7", "clause": "Khoản 9", "quote": "Phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với…"},
-    {"doc_id": "bgk:f-3", "page": 1, "modality": "table", "bbox": [0.08, 0.31, 0.92, 0.42]}
+    {"doc_id": "bgk:jf-3a1b9c0d2e4f", "page": 1, "modality": "table", "bbox": [0.08, 0.31, 0.92, 0.42]}
   ],
   "abstain": false,
   "trace": {"calls": [
@@ -270,7 +266,7 @@ data: {"error":"generator: CUDA out of memory"}
 
 ## Thử lại khi BGK hỏi
 
-- **Tổng tối đa 3 lần gọi** cho một câu. Chỉ thử lại khi chưa có token đầu tiên (bảng trên).
+- **Mặc định tổng 3 lần gọi** cho một câu (BTC đổi được từ 1 đến 5). Chỉ thử lại khi chưa có token đầu tiên (bảng trên).
 - Mọi lần dùng **cùng `request_id`**, `attempt` tăng 1. Máy chủ thi ngắt kết nối cũ, chờ 1 giây rồi gọi lại.
 - Đội **phải** chống trùng theo `request_id` và **phải huỷ việc đang chạy khi kết nối bị ngắt**. Sự kiện tới từ lần gọi đã huỷ bị bỏ.
 - BGK và BTC có nút **Huỷ** và **Hỏi lại**. "Hỏi lại" là câu mới với `request_id` mới. Màn hình hiện "Lần 2/3". Hết 3 lần vẫn lỗi thì

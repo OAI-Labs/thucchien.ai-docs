@@ -1,6 +1,6 @@
 ---
 sidebar_position: 7
-title: "C2: Search"
+title: "Vòng 3: Search"
 description: POST /api/search (tuỳ chọn), chỉ truy xuất, không gọi mô hình sinh.
 ---
 
@@ -8,13 +8,17 @@ import ApiReferenceLayout, { LeftColumn, RightColumn } from '@site/src/component
 import ApiParameter from '@site/src/components/ApiParameter';
 import Badge from '@site/src/components/Badge';
 
-# Challenge 2: Search
+# Vòng 3: Search
 
 ## <Badge method="POST" /> `/api/search`
 
 Tuỳ chọn. `/api/generate` = truy xuất + gọi mô hình sinh; `/api/search` chỉ là nửa đầu (truy xuất), để BTC và BGK xem chất lượng
 truy xuất. **Không tính điểm.** Đội khai `"search"` trong `capabilities` ở [`/api/health`](./c2-health-params); không khai thì máy
 chủ không gọi.
+
+:::note[Hiện chưa được gọi]
+Hệ thống thi **chưa có bước gọi** `/api/search`, kể cả khi đội khai `search`. Endpoint này là phần dành riêng; đội làm thì không mất gì, không làm cũng không mất điểm. BTC sẽ thông báo (tăng số phiên bản) khi bắt đầu gọi.
+:::
 
 <ApiReferenceLayout>
 <LeftColumn>

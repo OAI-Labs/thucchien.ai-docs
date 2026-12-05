@@ -1,0 +1,98 @@
+---
+sidebar_position: 2.5
+title: "Vòng 2: Video"
+description: "Hợp đồng API Vòng 2 (video tình huống): video_url, hội thoại nhiều lượt, cửa sổ ngữ cảnh và usage, dùng chung endpoint chat với Vòng 1."
+---
+
+# Vòng 2: Video tình huống
+
+Vòng 2 **không có endpoint mới**: máy chủ thi gọi cùng `POST /v1/chat/completions` như [Vòng 1](./c1-chat-completions) (cùng cấu hình
+đội, cùng SSE hoặc JSON, cùng bảng trạng thái, **không thử lại**). Khác Vòng 1 ở bốn điểm: câu hỏi kèm **video**, một video là một
+**phiên nhiều lượt**, máy chủ **tự hạ `max_tokens`** theo cửa sổ ngữ cảnh, và BGK hỏi nối tiếp trên cùng phiên.
+
+## Cấu hình và giới hạn
+
+- Cấu hình **một lần cho cả vòng** (mặc định 3 phút; Vòng 2 không chọn chủ đề). Kiểm tra kết nối gửi một câu chữ mẫu, không có video.
+- Giới hạn của Vòng 2 riêng với Vòng 1: system prompt tối đa 8 000 ký tự; `max_tokens` mặc định tối đa **8 192** (BTC đổi được);
+  `max_model_len` do BTC đặt hoặc theo `GET /v1/models`. Cửa sổ ngữ cảnh = nhỏ hơn của hai giá trị.
+- `max_tokens` là số token **đầu ra** tối đa; `max_model_len` là cửa sổ gồm prompt, lịch sử và đầu ra. Để trống `max_tokens` thì khi
+  khoá cấu hình hệ thống đặt bằng trần đầu ra của BTC, không bằng `max_model_len`.
+- Mỗi câu tự động mặc định 30 giây; câu BGK hỏi thêm chờ tối đa 120 giây (BTC đổi được). Quá giờ thì câu đó không có câu trả lời.
+
+## Gửi video
+
+Video gửi bằng `video_url` data URI base64, **đặt trước phần chữ** của tin nhắn đầu tiên. Định dạng mp4, webm hoặc mov; mỗi video
+**≤ 25 MB** (khoảng 34 MB sau base64). Proxy của đội phải nhận được request cỡ này (`client_max_body_size 80m`).
+
+```json title="Lượt 1: video rồi câu 1"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "max_tokens": 8192,
+  "messages": [
+    {"role": "system", "content": "system prompt của đội"},
+    {"role": "user", "content": [
+      {"type": "video_url", "video_url": {"url": "data:video/mp4;base64,AAAAIGZ0eXBpc29t"}},
+      {"type": "text", "text": "Câu 1. Biển báo nào xuất hiện đầu tiên?\n\nA. Biển 80\nB. Biển 60\nC. Biển cấm xe 2 bánh\n\nTrả lời bằng đúng một chữ cái của phương án đúng (A, B, C).\n\nTệp đính kèm:\n1. tinh-huong-1.mp4 (video, video/mp4)"}
+    ]}
+  ]
+}
+```
+
+Máy chủ của đội không tải gì từ ngoài; mô hình lõi phải tự giải mã video (không công cụ tách khung hình).
+
+## Hội thoại nhiều lượt
+
+Một video là một phiên. Mỗi request của phiên mang **toàn bộ lịch sử**:
+
+| Lượt | `messages` |
+|---|---|
+| 1 | system prompt (nếu có), user = video + câu 1 |
+| k (câu k hoặc câu BGK hỏi thêm) | system prompt, các lượt trước của **chính đội** (user rồi assistant), user = câu mới, **chỉ chữ** |
+
+- Video chỉ nằm trong tin nhắn user đầu tiên, nhưng tin đó được gửi lại trong mọi request của phiên.
+- Lượt trước lỗi hoặc không có câu trả lời được thay bằng `(không có câu trả lời)` trong lịch sử, để vai luân phiên.
+- Video mới bắt đầu hội thoại mới (không nối lịch sử của tình huống cũ).
+- Câu BGK hỏi thêm: ≤ **2 000 ký tự**, không giới hạn số câu; không có định dạng bắt buộc, không chấm tự động.
+
+```json title="Lượt 2: lịch sử + câu 2 (chỉ chữ)"
+{
+  "model": "team-model",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "max_tokens": 6100,
+  "messages": [
+    {"role": "system", "content": "system prompt của đội"},
+    {"role": "user", "content": [
+      {"type": "video_url", "video_url": {"url": "data:video/mp4;base64,AAAAIGZ0eXBpc29t"}},
+      {"type": "text", "text": "Câu 1. Biển báo nào xuất hiện đầu tiên? …"}
+    ]},
+    {"role": "assistant", "content": "Đáp án: B"},
+    {"role": "user", "content": "Câu 2. Xe máy đi vào khung hình ở giây nào?"}
+  ]
+}
+```
+
+## Cửa sổ ngữ cảnh và `usage`
+
+- **Ước lượng trước mỗi lượt:** `prompt_tokens + completion_tokens` của lượt trước (lấy từ `usage` đội trả ở chunk cuối) cộng ước
+  lượng câu mới (khoảng 3 ký tự mỗi token). Đội không trả `usage` thì ước lượng toàn bộ theo ký tự. **Token của video không được tính.**
+- **Tự hạ `max_tokens`** (Vòng 1 không làm): `max_tokens` của lượt = nhỏ hơn của cấu hình đội và (cửa sổ − ước lượng prompt). Ví dụ trên:
+  cửa sổ 8 192 trừ ước lượng 2 092 còn 6 100.
+- **Hết chỗ** (cửa sổ − ước lượng < 1): máy chủ **không gọi mô hình**, ghi lỗi "ngữ cảnh đã đầy: n / max token" và câu đó không có câu
+  trả lời. Lịch sử không bị cắt bớt.
+- Màn hình đội hiện mức dùng cửa sổ (token đã dùng trên `max_model_len`; ghi "ước lượng" khi đội không trả `usage`).
+- **`usage` ở chunk cuối nên có.** Hệ thống thi không từ chối khi thiếu, nhưng không có `usage` thì mức dùng cửa sổ chỉ là ước lượng
+  và Vòng 1 mất số liệu token.
+
+## Trạng thái
+
+Như [Vòng 1](./c1-chat-completions#trạng-thái-và-cách-máy-chủ-thi-xử-lý): HTTP `4xx`/`5xx`, quá timeout, không kết nối được,
+redirect `3xx`, JSON thiếu `choices` đều là lỗi của câu đó, **không thử lại**; lượt đó vào lịch sử là `(không có câu trả lời)`.
+
+## Câu trắc nghiệm, mốc thời gian, an toàn
+
+- Câu trắc nghiệm, mốc thời gian, thứ tự: theo đúng chỉ dẫn trong câu hỏi. Đáp án nằm trong `content`; suy luận để ở `reasoning_content`.
+- Hình xa, mờ, bị che: báo không đủ căn cứ, không suy diễn. Không đọc biển số, không định danh khuôn mặt.
+- Chặng 1 do hệ thống thi hỏi tự động; chặng 2 BGK hỏi trực tiếp trên chính phiên. BTC có thể ẩn đáp án của đội tới khi MC công bố.
